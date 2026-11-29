@@ -1,7 +1,7 @@
-D:\CMAF_random_init_ready\CMAF\requirements.txt
-# Verified: Windows + Python 3.10 + CPU, Fold 0 smoke test passed
-# torch pinned to the verified version; others unpinned to avoid
-# replacing versions already present in the working cmaf env.
+# CMAF training + workbench backend dependencies
+# Verified target: Windows + Python 3.10 + CPU (PyTorch 2.5.1)
+
+# --- modeling / training ---
 torch==2.5.1
 torchvision
 numpy
@@ -14,3 +14,8 @@ scikit-survival
 nystrom-attention
 tensorboardX
 einops
+
+# --- workbench backend (server.py) ---
+fastapi>=0.110
+uvicorn[standard]>=0.27
+python-multipart>=0.0.9

@@ -1,0 +1,2266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>智愈·多模态肿瘤预后智能分析平台</title>
+  <!-- 引入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 引入 Chart.js 用于临床生存与风险可视化 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- 引入 Inter 字体 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      background-color: #F4F9FE;
+      color: #1E293B;
+      margin: 0;
+      overflow-x: hidden;
+    }
+    /* 自定义细滚动条 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F4F9FE;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #B8DCFA;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #7CC2F8;
+    }
+    .fade-in {
+      animation: fadeIn 0.22s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col bg-[#F4F9FE] text-[#1E293B] antialiased">
+
+  <!-- ==================== 顶部临床导航栏 ==================== -->
+  <header class="h-[68px] bg-white border-b border-[#D6EAFA] px-4 lg:px-6 flex items-center justify-between gap-3 shrink-0 z-30">
+    <!-- 左侧：移动端菜单按钮 + 平台品牌标识 -->
+    <div class="flex items-center gap-3 min-w-0">
+      <button id="mobileMenuBtn" onclick="toggleMobileSidebar()" class="lg:hidden p-2 rounded-xl text-[#3898EC] hover:bg-[#E8F4FD] transition" aria-label="展开流程菜单">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+        </svg>
+      </button>
+      <div class="w-10 h-10 rounded-xl bg-[#3898EC] flex items-center justify-center shrink-0 shadow-sm">
+        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12h3.2l2.1-5.5 3.6 11 2.3-5.5h3.8"/>
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-[18px] lg:text-[20px] font-extrabold text-[#1E293B] tracking-tight truncate">
+          智愈·多模态肿瘤预后智能分析平台
+        </h1>
+      </div>
+    </div>
+
+    <!-- 右侧：当前患者切换器 + 患者全周期数据库抽屉开关 -->
+    <div class="flex items-center gap-3 shrink-0">
+      <!-- 桌面端当前患者快速切换器（不含内部编号字段） -->
+      <div class="relative hidden md:flex items-center">
+        <button id="patientDropdownBtn" onclick="togglePatientDropdown()" class="flex items-center gap-2.5 px-4 py-2 rounded-xl bg-[#F2F8FE] hover:bg-[#E8F4FD] border border-[#B8DCFA] transition text-left">
+          <span id="headerPatientName" class="text-[16px] font-bold text-[#64748B]">未关联患者</span>
+          <span id="headerPatientMeta" class="text-[15px] text-[#64748B]">请先选择</span>
+          <span class="h-4 w-px bg-[#B8DCFA]"></span>
+          <span id="headerPatientDiag" class="text-[15px] text-[#64748B] max-w-[180px] lg:max-w-[230px] truncate">暂未选择接诊档案</span>
+          <span id="headerPatientBadge" class="text-[13.5px] font-semibold px-2.5 py-0.5 rounded-full bg-white text-[#64748B] border border-[#B8DCFA]">待关联</span>
+          <svg class="w-4 h-4 text-[#3898EC] shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </button>
+
+        <!-- 下拉患者切换菜单 -->
+        <div id="patientDropdownMenu" class="hidden absolute right-0 top-[calc(100%+8px)] w-[390px] bg-white rounded-2xl border border-[#CBE6FC] shadow-xl p-3 z-50">
+          <div class="flex items-center justify-between px-2 pb-2.5 mb-2 border-b border-[#E8F4FD]">
+            <span class="text-[15px] font-bold text-[#1E293B]">选择接诊患者（<span id="patientCountNum">0</span>）</span>
+            <button id="clearPatientBtn" onclick="clearPatientSelection()" class="hidden text-[14px] font-semibold text-[#64748B] hover:text-[#2684D9] px-2 py-0.5 rounded-lg hover:bg-[#F2F8FE] transition">
+              解除关联
+            </button>
+          </div>
+          <div id="patientDropdownList" class="space-y-1.5 max-h-[300px] overflow-y-auto"></div>
+        </div>
+      </div>
+
+      <!-- 患者全周期数据库抽屉开关 -->
+      <button onclick="toggleDrawer(true)" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3898EC] hover:bg-[#2684D9] text-white font-bold text-[15.5px] shadow-sm transition">
+        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"/>
+        </svg>
+        <span class="hidden sm:inline">全周期数据库</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 移动端患者信息条（不含内部编号字段） -->
+  <div class="md:hidden bg-white border-b border-[#D6EAFA] px-4 py-2.5 flex items-center justify-between gap-2 shrink-0">
+    <div class="flex items-center gap-2 min-w-0 text-[15px]">
+      <span id="mobilePatientName" class="font-bold text-[#64748B] truncate">未关联患者</span>
+      <span id="mobilePatientBadge" class="text-[13px] font-semibold text-[#64748B] bg-[#F2F8FE] px-2 py-0.5 rounded-full shrink-0">待关联</span>
+    </div>
+    <button onclick="goToStep(1)" class="text-[14px] text-[#3898EC] font-bold shrink-0 px-3 py-1 rounded-lg bg-[#E8F4FD] border border-[#B8DCFA]">去选择</button>
+  </div>
+
+  <!-- ==================== 主体工作台容器 ==================== -->
+  <div class="flex-1 flex min-h-0 relative">
+
+    <!-- 移动端侧边栏遮罩 -->
+    <div id="mobileSidebarOverlay" onclick="toggleMobileSidebar(false)" class="hidden fixed inset-0 bg-slate-900/30 z-30 lg:hidden"></div>
+
+    <!-- 左侧：1-9 步诊疗流程导航 -->
+    <aside id="sidebarNav" class="fixed lg:static inset-y-0 left-0 w-[272px] bg-white border-r border-[#D6EAFA] flex flex-col shrink-0 z-40 transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+      <div class="px-5 py-4 border-b border-[#E8F4FD] flex items-center justify-between">
+        <span class="text-[16px] font-bold text-[#1E293B]">临床诊疗流程</span>
+        <span id="progressCounter" class="text-[14.5px] font-bold text-[#3898EC] bg-[#E8F4FD] px-3 py-0.5 rounded-full">1 / 9</span>
+      </div>
+      <nav id="stepNavList" class="flex-1 overflow-y-auto p-3 space-y-1.5"></nav>
+      <div class="p-4 border-t border-[#E8F4FD] bg-[#F9FCFF]">
+        <div class="text-[14px] text-[#64748B] flex items-center justify-between">
+          <span>当前主治医师</span>
+          <span class="font-bold text-[#1E293B]">陈明远 主任医师</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 右侧：主内容区 + 底部步骤条 -->
+    <main class="flex-1 flex flex-col min-w-0 bg-[#F4F9FE]">
+      <!-- 可滚动核心内容区 -->
+      <div id="workspaceScroll" class="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <div id="stepContent" class="max-w-[1160px] mx-auto"></div>
+      </div>
+
+      <!-- 底部流转操作栏 -->
+      <footer class="bg-white border-t border-[#D6EAFA] px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4 shrink-0">
+        <button id="prevStepBtn" onclick="navigateStep(-1)" class="px-5 py-2.5 rounded-xl border border-[#B8DCFA] bg-white hover:bg-[#F2F8FE] text-[#1E293B] font-bold text-[16px] disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+          </svg>
+          上一步
+        </button>
+
+        <div id="footerStepDots" class="hidden sm:flex items-center gap-2"></div>
+
+        <button id="nextStepBtn" onclick="navigateStep(1)" class="px-6 py-2.5 rounded-xl bg-[#3898EC] hover:bg-[#2684D9] text-white font-bold text-[16px] disabled:opacity-40 disabled:cursor-not-allowed transition shadow-sm flex items-center gap-2">
+          <span id="nextStepLabel">下一步</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+          </svg>
+        </button>
+      </footer>
+    </main>
+  </div>
+
+  <!-- ==================== 右侧「患者全周期数据库」滑出抽屉 ==================== -->
+  <div id="drawerOverlay" onclick="toggleDrawer(false)" class="hidden fixed inset-0 bg-slate-900/30 z-40"></div>
+  <aside id="lifecycleDrawer" class="fixed top-0 right-0 h-full w-full max-w-[460px] bg-white shadow-2xl border-l border-[#CBE6FC] z-50 transform translate-x-full transition-transform duration-250 flex flex-col">
+    <div class="px-6 py-5 border-b border-[#D6EAFA] bg-[#F4F9FE] flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <span class="w-9 h-9 rounded-xl bg-[#3898EC] text-white flex items-center justify-center">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/>
+          </svg>
+        </span>
+        <h2 class="text-[19px] font-bold text-[#1E293B]">患者全周期数据库</h2>
+      </div>
+      <button onclick="toggleDrawer(false)" class="p-2 rounded-xl text-[#64748B] hover:bg-[#E8F4FD] hover:text-[#1E293B] transition" aria-label="关闭抽屉">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div id="drawerBody" class="flex-1 overflow-y-auto p-6 space-y-5"></div>
+  </aside>
+
+  <!-- ==================== 全局轻提示 Toast ==================== -->
+  <div id="toastContainer" class="fixed top-[82px] left-1/2 -translate-x-1/2 z-[60] pointer-events-none flex flex-col items-center gap-2"></div>
+
+  <script>
+    // =========================================================================
+    // 1. 诊疗流程定义（9 步：原 2、3 页已融合）
+    // =========================================================================
+    const STEPS = [
+      { id: 1, title: '患者注册与身份匹配' },
+      { id: 2, title: '数据上传与质量检查' },
+      { id: 3, title: '本次结果分析' },
+      { id: 4, title: '患者历史数据库' },
+      { id: 5, title: '患者纵向综合分析' },
+      { id: 6, title: '患者预后与风险分析' },
+      { id: 7, title: '多套治疗方案生成与比较' },
+      { id: 8, title: '医生审核与临床决策' },
+      { id: 9, title: '治疗记录与持续随访' }
+    ];
+
+    // =========================================================================
+    // 2. 内置临床病例数据（不含内部编号字段）
+    // =========================================================================
+    const patientsData = [
+      {
+        uid: 'pt_zhang',
+        name: '张建国',
+        gender: '男',
+        age: 62,
+        idCard: '310104196405182315',
+        phone: '13816294508',
+        visitType: '复诊患者',
+        doctor: '陈明远',
+        shortDiag: '肺腺癌 IIIA 期（EGFR L858R）',
+        diagnosis: '右上肺浸润性腺癌 IIIA 期（pT2bN2M0），EGFR 21外显子 L858R 突变',
+        medicalHistory: '2025-03 胸腔镜右上肺叶切除术；术后辅助奥希替尼靶向治疗；既往高血压病史 8 年，规律服药控制稳定。',
+        lastSyncTime: '2026-11-20 14:35',
+        completedSteps: [],
+        uploads: {
+          pathology: { name: 'WSI_20261120_RUL_HE.svs', size: '1.42 GB', status: '已载入', note: '40x 全切片数字病理，肿瘤细胞占比 68%' },
+          omics: { name: 'ctDNA_Panel520_202611.vcf', size: '86.4 MB', status: '已载入', note: 'EGFR L858R VAF 1.8%，MET 扩增阴性，TMB 4.2 mut/Mb' },
+          clinical: { name: 'EMR_Lab_CT_20261120.json', size: '3.2 MB', status: '已载入', note: 'ECOG 1分，CEA 8.6 ng/mL，胸部CT提示纵隔4R淋巴结轻度增大' }
+        },
+        currentResult: {
+          riskScore: 42.6,
+          riskLevel: '中风险',
+          confidence: '93.4%',
+          primaryDriver: '多组学（ctDNA 微小残留）',
+          stageLabels: ['6个月', '1年', '2年', '3年', '5年'],
+          recurrenceRisk: [8, 16, 28, 37, 45],
+          progressionRisk: [5, 11, 21, 29, 36],
+          findings: [
+            { tag: '多组学信号', title: 'ctDNA 分子残留病灶（MRD）转阳', detail: 'EGFR L858R 丰度由 0.2% 升至 1.8%，提示存在早期耐药克隆扩增趋势。', level: 'high' },
+            { tag: '病理特征', title: '免疫微环境 CD8+ T 细胞浸润中等', detail: '肿瘤间质淋巴细胞浸润比例 24%，PD-L1 TPS 15%，提示免疫单药获益有限。', level: 'mid' },
+            { tag: '临床指标', title: 'CEA 轻度升高伴 4R 淋巴结短径 1.1cm', detail: '较 6 个月前 CEA（4.1 ng/mL）有所上升，建议结合多模态方案调整干预。', level: 'mid' }
+          ]
+        },
+        history: [
+          {
+            date: '2025-03-14',
+            stage: '初诊手术',
+            riskScore: 68.5,
+            regimen: '右上肺叶切除 + 系统性淋巴结清扫',
+            outcome: 'R0 切除成功',
+            pathology: '中低分化腺癌，微乳头成分 25%，脉管癌栓（+）',
+            omics: 'EGFR L858R（+），TP53 错义突变，PD-L1 TPS 15%',
+            clinical: 'ECOG 0分，CEA 24.8 ng/mL，基线骨扫描及头颅MRI阴性'
+          },
+          {
+            date: '2025-09-18',
+            stage: '术后 6 个月复查',
+            riskScore: 34.2,
+            regimen: '奥希替尼 80mg qd 辅助靶向治疗',
+            outcome: '无病生存（DFS 良好）',
+            pathology: '无新发活检样本（沿用基线病理特征）',
+            omics: '外周血 ctDNA MRD 阴性（<0.05%）',
+            clinical: 'ECOG 0分，CEA 3.9 ng/mL，胸部CT未见复发转移征象'
+          },
+          {
+            date: '2026-05-12',
+            stage: '术后 14 个月复查',
+            riskScore: 36.8,
+            regimen: '维持奥希替尼 80mg qd',
+            outcome: '病情稳定（SD）',
+            pathology: '无新发活检样本',
+            omics: 'EGFR L858R 微量检出（VAF 0.2%）',
+            clinical: 'ECOG 1分，CEA 4.1 ng/mL，轻度皮疹（1级）'
+          }
+        ],
+        longitudinal: {
+          labels: ['2025-03', '2025-09', '2026-05', '2026-11(本次)'],
+          riskTrend: [68.5, 34.2, 36.8, 42.6],
+          ceaTrend: [24.8, 3.9, 4.1, 8.6],
+          summary: '相较于术后 6 个月最低风险点（34.2 分），本次多模态综合风险上升 8.4 分，主要受 ctDNA 丰度回升及 CEA 轻度升高驱动，建议进入联合强化方案评估。',
+          markers: [
+            { name: 'CMAF 综合风险评分', baseline: '68.5 分', prev: '36.8 分', current: '42.6 分', trend: '小幅上升（+5.8）' },
+            { name: '血清 CEA', baseline: '24.8 ng/mL', prev: '4.1 ng/mL', current: '8.6 ng/mL', trend: '轻度升高' },
+            { name: 'ctDNA EGFR L858R', baseline: '12.4%', prev: '0.2%', current: '1.8%', trend: 'MRD 转阳预警' },
+            { name: 'ECOG 体能评分', baseline: '0 分', prev: '1 分', current: '1 分', trend: '维持稳定' }
+          ]
+        },
+        prognosis: {
+          surv1y: '92.4%',
+          surv3y: '74.8%',
+          surv5y: '58.2%',
+          riskDelta: '+5.8 分（较上次）',
+          kmMonths: [0, 6, 12, 18, 24, 30, 36, 48, 60],
+          kmCurrent: [100, 96, 92.4, 86, 81, 78, 74.8, 65, 58.2],
+          kmOptimized: [100, 98, 95.6, 91, 87.5, 84, 81.2, 73, 66.8]
+        },
+        plans: [
+          {
+            id: 'plan_a',
+            name: '方案 A：奥希替尼 + 培美曲塞/卡铂联合强化',
+            badge: 'AI 首选推荐',
+            benefitScore: 88,
+            riskScore: 34,
+            riskLabel: '中低风险',
+            expectedBenefit: '预计 3 年无进展生存率提升 +6.4%，快速清除 ctDNA 微小残留病灶。',
+            indication: '适用于 EGFR 突变伴 MRD 转阳、ECOG 0–1 分、骨髓储备良好的复诊患者。',
+            adverseRisk: '3 级及以上中性粒细胞减少发生率约 18%，轻中度乏力及恶心，可通过预防性升白控制。',
+            evidence: '基于 FLAURA2 研究亚组数据及本院多模态生存队列验证（证据等级 I 级）。',
+            metrics: [22, 38, 24, 32] // 复发风险, 毒副作用, 耐药风险, 依从/负担
+          },
+          {
+            id: 'plan_b',
+            name: '方案 B：奥希替尼 + 局部纵隔立体定向放疗（SBRT）',
+            badge: '局部精准控制',
+            benefitScore: 81,
+            riskScore: 28,
+            riskLabel: '低风险',
+            expectedBenefit: '针对 4R 孤立增大淋巴结实现高局部控制率，全身毒副反应显著低于化疗。',
+            indication: '适用于寡进展或局部淋巴结可疑复发、希望避免全身化疗毒性的患者。',
+            adverseRisk: '放射性食管炎/肺炎风险约 8%–12%，需严格限制肺 V20 剂量。',
+            evidence: '基于 SINDAS 及多项 EGFR 寡进展局部巩固研究（证据等级 IIA 级）。',
+            metrics: [30, 22, 34, 24]
+          },
+          {
+            id: 'plan_c',
+            name: '方案 C：维持奥希替尼单药 + 6 周密切动态监测',
+            badge: '保守观察方案',
+            benefitScore: 64,
+            riskScore: 46,
+            riskLabel: '中高风险',
+            expectedBenefit: '维持当前较高生活质量，避免过度治疗带来的额外毒副反应。',
+            indication: '适用于暂不愿接受强化干预、影像学尚未明确 RECIST 进展的谨慎随访策略。',
+            adverseRisk: '若耐药克隆快速扩增，6 个月内出现影像学进展的概率约 35%–42%。',
+            evidence: '常规临床随访共识，建议 6 周后复查高敏 ctDNA 与增强 CT。',
+            metrics: [54, 12, 58, 14]
+          }
+        ],
+        selectedPlanId: 'plan_a',
+        decision: {
+          customAdjustment: '建议先行 2 周期培美曲塞（500mg/m²）+ 卡铂（AUC 5）联合奥希替尼 80mg qd，第 2 周期后复查 ctDNA 与增强 CT 评估清零情况。',
+          doctorNote: '患者高血压控制平稳，肾功能肌酐清除率正常，已向家属充分告知骨髓抑制预防措施与复查节点。',
+          signed: false,
+          signedTime: ''
+        },
+        followup: {
+          needFollowup: null, // null = 未选择, true = 需要复诊, false = 不需要复诊
+          actualPlan: '奥希替尼 80mg qd + 培美曲塞/卡铂联合强化（第 1 周期）',
+          response: '耐受性良好，无明显 3 级以上不良反应',
+          recordNote: '已完成第 1 周期静脉化疗输注，常规止吐及护胃处理后生命体征平稳。',
+          nextDate: '2026-12-26',
+          checkItems: ['胸部增强CT', '肿瘤标志物(CEA)', 'ctDNA MRD检测', '血常规与肝肾功能'],
+          reminder: '请于复诊前 2 天完成抽血化验，若期间出现发热 >38.3℃ 请立即急诊查血常规。',
+          saved: false
+        }
+      },
+      {
+        uid: 'pt_lin',
+        name: '林静',
+        gender: '女',
+        age: 51,
+        idCard: '330106197508224629',
+        phone: '13958127734',
+        visitType: '初诊患者',
+        doctor: '陈明远',
+        shortDiag: '浸润性乳腺癌 IIB 期（HER2+）',
+        diagnosis: '左乳浸润性导管癌 IIB 期（cT2N1M0），HR 阴性 / HER2 阳性（IHC 3+）',
+        medicalHistory: '无既往重大手术及慢性病史，无乳腺癌家族史，月经规律。',
+        lastSyncTime: '2026-11-25 09:40',
+        completedSteps: [],
+        uploads: {
+          pathology: { name: 'WSI_20261125_Breast_Core.svs', size: '1.18 GB', status: '已载入', note: '穿刺活检全切片，组织学 III 级，Ki-67 45%' },
+          omics: { name: 'RNAseq_HER2_Panel_202611.tsv', size: '54.1 MB', status: '已载入', note: 'ERBB2 高表达，PIK3CA 野生型，免疫评分高' },
+          clinical: { name: 'EMR_MRI_US_20261125.json', size: '2.8 MB', status: '已载入', note: '左乳肿块 3.4cm，同侧腋窝淋巴结穿刺见转移，LVEF 66%' }
+        },
+        currentResult: {
+          riskScore: 51.4,
+          riskLevel: '中高风险',
+          confidence: '91.8%',
+          primaryDriver: '病理形态（高增殖 Ki-67 45%）',
+          stageLabels: ['6个月', '1年', '2年', '3年', '5年'],
+          recurrenceRisk: [6, 14, 25, 34, 41],
+          progressionRisk: [4, 10, 19, 27, 33],
+          findings: [
+            { tag: '病理特征', title: '组织学 III 级伴高增殖活性', detail: 'Ki-67 指数 45%，伴较多肿瘤浸润淋巴细胞（sTILs 35%），提示对双靶新辅助化疗敏感性高。', level: 'high' },
+            { tag: '多组学信号', title: 'ERBB2 强扩增且 PIK3CA 野生型', detail: '下游通路无耐药突变，预测新辅助双靶病理完全缓解（pCR）概率达 68%。', level: 'mid' },
+            { tag: '临床基线', title: '心功能 LVEF 66% 储备良好', detail: '基线超声心动图正常，可安全耐受曲妥珠单抗联合帕妥珠单抗治疗。', level: 'low' }
+          ]
+        },
+        history: [],
+        longitudinal: {
+          labels: ['2026-11(初诊基线)'],
+          riskTrend: [51.4],
+          ceaTrend: [2.4],
+          summary: '该患者为首次建档就诊，已完成多模态基线风险建模（51.4 分）。后续新辅助治疗及术后复查数据入库后，系统将自动激活纵向变化趋势对比。',
+          markers: [
+            { name: 'CMAF 综合风险评分', baseline: '51.4 分', prev: '—', current: '51.4 分', trend: '初诊基线' },
+            { name: 'Ki-67 增殖指数', baseline: '45%', prev: '—', current: '45%', trend: '高增殖基线' },
+            { name: '左乳肿块最大径', baseline: '3.4 cm', prev: '—', current: '3.4 cm', trend: '待新辅助评估' },
+            { name: '心功能 LVEF', baseline: '66%', prev: '—', current: '66%', trend: '正常基线' }
+          ]
+        },
+        prognosis: {
+          surv1y: '95.8%',
+          surv3y: '84.5%',
+          surv5y: '76.2%',
+          riskDelta: '初诊基线评估',
+          kmMonths: [0, 6, 12, 18, 24, 30, 36, 48, 60],
+          kmCurrent: [100, 98, 95.8, 92, 89, 86.5, 84.5, 80, 76.2],
+          kmOptimized: [100, 99, 97.6, 95.2, 93, 91.2, 89.8, 86.5, 83.4]
+        },
+        plans: [
+          {
+            id: 'plan_a',
+            name: '方案 A：TCbHP 双靶新辅助治疗（6 周期）',
+            badge: 'AI 首选推荐',
+            benefitScore: 92,
+            riskScore: 30,
+            riskLabel: '中低风险',
+            expectedBenefit: '预测 pCR 率高达 68%，5 年无事件生存率提升 +7.2%，显著降低远期复发风险。',
+            indication: 'HER2 阳性、肿块 >2cm 或淋巴结阳性初诊患者的标准首选新辅助方案。',
+            adverseRisk: '腹泻、骨髓抑制及轻微心脏毒性风险，需每 3 个月监测心功能 LVEF。',
+            evidence: '基于 KRISTINE 及 TRAIN-2 大型 III 期临床研究（证据等级 I 级）。',
+            metrics: [18, 34, 20, 28]
+          },
+          {
+            id: 'plan_b',
+            name: '方案 B：THP 周疗方案（4 周期）+ 序贯手术',
+            badge: '减毒优选方案',
+            benefitScore: 82,
+            riskScore: 24,
+            riskLabel: '低风险',
+            expectedBenefit: '去除卡铂显著降低血液学与胃肠道毒性，保持较高双靶协同退缩效果。',
+            indication: '适用于追求较低化疗毒副反应、sTILs 高表达的 HER2 阳性患者。',
+            adverseRisk: '外周神经毒性发生率约 15%，若术后未达 pCR 需换用 T-DM1 强化。',
+            evidence: '基于 NeoSphere 及 WSG-ADAPT 降阶梯研究证据（证据等级 IIA 级）。',
+            metrics: [28, 20, 26, 20]
+          },
+          {
+            id: 'plan_c',
+            name: '方案 C：直接手术切除 + 术后辅助双靶化疗',
+            badge: '传统手术优先',
+            benefitScore: 71,
+            riskScore: 42,
+            riskLabel: '中风险',
+            expectedBenefit: '即刻明确病理分期，避免新辅助期间罕见的原发耐药进展风险。',
+            indication: '适用于拒绝新辅助治疗或强烈希望尽早手术切除原发灶的患者。',
+            adverseRisk: '丧失体内药敏评估机会，腋窝保腋窝及保乳成功率相对降低。',
+            evidence: '传统辅助治疗路径，术后仍需足疗程双靶向联合化疗。',
+            metrics: [42, 32, 38, 26]
+          }
+        ],
+        selectedPlanId: 'plan_a',
+        decision: {
+          customAdjustment: '采用 TCbHP（多西他赛 + 卡铂 + 曲妥珠单抗 + 帕妥珠单抗）每 21 天一周期，共 6 周期；第 2、4 周期后行乳腺 MRI 评估肿瘤退缩。',
+          doctorNote: '已完善心脏彩超基线评估（LVEF 66%），建议预防性使用长效升白针并密切关注帕妥珠单抗相关腹泻。',
+          signed: false,
+          signedTime: ''
+        },
+        followup: {
+          needFollowup: null,
+          actualPlan: 'TCbHP 双靶新辅助治疗（第 1 周期）',
+          response: '顺利完成首周期治疗，无输注反应',
+          recordNote: '双靶向药物及化疗输注顺利，患者情绪稳定，已发放不良反应管理手册。',
+          nextDate: '2026-12-18',
+          checkItems: ['乳腺超声/MRI', '血常规与肝肾功能', '心脏彩超(LVEF)'],
+          reminder: '请按时于第 1 周期后第 21 天返院行第 2 周期治疗，期间注意监测体温。',
+          saved: false
+        }
+      }
+    ];
+
+    // =========================================================================
+    // 3. 全局状态管理（核心：默认不自动关联任何患者档案）
+    // =========================================================================
+    let currentPatientIndex = -1; // -1 表示未关联患者，必须由医生手动选择或建档后才关联
+    let currentStep = 1;
+    let registerMode = 'search'; // 'search' | 'create'
+    let searchKeyword = '';
+    let isQcRunning = false;
+    let qcDone = true;
+    let qcProgress = [100, 100, 100, 100];
+    let expandedPlanIds = new Set(); // 步骤 7 默认全部收缩
+    let activeCharts = [];
+
+    function getPatient() {
+      return currentPatientIndex >= 0 ? patientsData[currentPatientIndex] : null;
+    }
+
+    function destroyCharts() {
+      activeCharts.forEach(c => {
+        try { c.destroy(); } catch (e) {}
+      });
+      activeCharts = [];
+    }
+
+    // =========================================================================
+    // 4. 全局轻提示 Toast（严禁使用 alert / confirm）
+    // =========================================================================
+    function showToast(message) {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = 'fade-in pointer-events-auto bg-[#1E293B] text-white text-[15.5px] font-semibold px-5 py-3 rounded-xl shadow-lg border border-[#3898EC]/40 flex items-center gap-2.5';
+      el.innerHTML = `
+        <span class="w-2.5 h-2.5 rounded-full bg-[#6BB6F5] shrink-0"></span>
+        <span>${message}</span>
+      `;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.transition = 'opacity 0.25s ease';
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 260);
+      }, 2600);
+    }
+
+    // =========================================================================
+    // 5. 顶部患者切换器与右侧「患者全周期数据库」抽屉
+    // =========================================================================
+    function renderHeader() {
+      const p = getPatient();
+      const nameEl = document.getElementById('headerPatientName');
+      const metaEl = document.getElementById('headerPatientMeta');
+      const diagEl = document.getElementById('headerPatientDiag');
+      const badgeEl = document.getElementById('headerPatientBadge');
+      const mobNameEl = document.getElementById('mobilePatientName');
+      const mobBadgeEl = document.getElementById('mobilePatientBadge');
+      const clearBtn = document.getElementById('clearPatientBtn');
+
+      if (p) {
+        nameEl.textContent = p.name;
+        nameEl.className = 'text-[16px] font-bold text-[#1E293B]';
+        metaEl.textContent = `${p.gender} · ${p.age}岁`;
+        metaEl.className = 'text-[15px] text-[#334155]';
+        diagEl.textContent = p.shortDiag;
+        diagEl.className = 'text-[15px] text-[#334155] max-w-[180px] lg:max-w-[230px] truncate';
+        badgeEl.textContent = p.visitType;
+        badgeEl.className = 'text-[13.5px] font-semibold px-2.5 py-0.5 rounded-full bg-white text-[#3898EC] border border-[#B8DCFA]';
+
+        mobNameEl.textContent = `${p.name} · ${p.gender} ${p.age}岁`;
+        mobNameEl.className = 'font-bold text-[#1E293B] truncate';
+        mobBadgeEl.textContent = p.visitType;
+        mobBadgeEl.className = 'text-[13px] font-semibold text-[#3898EC] bg-[#E8F4FD] px-2 py-0.5 rounded-full shrink-0';
+        if (clearBtn) clearBtn.classList.remove('hidden');
+      } else {
+        nameEl.textContent = '未关联患者';
+        nameEl.className = 'text-[16px] font-bold text-[#64748B]';
+        metaEl.textContent = '请先选择';
+        metaEl.className = 'text-[15px] text-[#64748B]';
+        diagEl.textContent = '暂未选择接诊档案';
+        diagEl.className = 'text-[15px] text-[#64748B] max-w-[180px] lg:max-w-[230px] truncate';
+        badgeEl.textContent = '待关联';
+        badgeEl.className = 'text-[13.5px] font-semibold px-2.5 py-0.5 rounded-full bg-white text-[#64748B] border border-[#B8DCFA]';
+
+        mobNameEl.textContent = '未关联患者';
+        mobNameEl.className = 'font-bold text-[#64748B] truncate';
+        mobBadgeEl.textContent = '待关联';
+        mobBadgeEl.className = 'text-[13px] font-semibold text-[#64748B] bg-[#F2F8FE] px-2 py-0.5 rounded-full shrink-0';
+        if (clearBtn) clearBtn.classList.add('hidden');
+      }
+
+      document.getElementById('patientCountNum').textContent = patientsData.length;
+      document.getElementById('patientDropdownList').innerHTML = patientsData.map((pt, idx) => {
+        const active = idx === currentPatientIndex;
+        return `
+          <button onclick="selectPatient(${idx})" class="w-full text-left p-3.5 rounded-xl border transition flex items-center justify-between gap-3 ${active ? 'bg-[#E8F4FD] border-[#7CC2F8]' : 'bg-white border-transparent hover:bg-[#F2F8FE]'}">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2.5">
+                <span class="text-[17px] font-bold text-[#1E293B]">${pt.name}</span>
+                <span class="text-[15px] text-[#334155]">${pt.gender} · ${pt.age}岁</span>
+                <span class="text-[14px] text-[#64748B]">${pt.phone}</span>
+              </div>
+              <div class="text-[14.5px] text-[#334155] truncate mt-0.5">${pt.diagnosis}</div>
+            </div>
+            <span class="shrink-0 text-[13.5px] font-bold px-3 py-1 rounded-full ${active ? 'bg-[#3898EC] text-white' : 'bg-[#F2F8FE] text-[#3898EC] border border-[#B8DCFA]'}">${active ? '已关联' : pt.visitType}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function togglePatientDropdown() {
+      document.getElementById('patientDropdownMenu').classList.toggle('hidden');
+    }
+
+    function selectPatient(index) {
+      currentPatientIndex = index;
+      expandedPlanIds = new Set();
+      document.getElementById('patientDropdownMenu').classList.add('hidden');
+      renderHeader();
+      renderSidebar();
+      renderStep();
+      renderDrawer();
+      showToast(`已关联当前接诊患者：${getPatient().name}`);
+    }
+
+    function clearPatientSelection() {
+      currentPatientIndex = -1;
+      currentStep = 1;
+      expandedPlanIds = new Set();
+      document.getElementById('patientDropdownMenu').classList.add('hidden');
+      renderHeader();
+      renderSidebar();
+      renderStep();
+      renderDrawer();
+      showToast('已解除当前患者档案关联');
+    }
+
+    function toggleMobileSidebar(force) {
+      const nav = document.getElementById('sidebarNav');
+      const overlay = document.getElementById('mobileSidebarOverlay');
+      const open = typeof force === 'boolean' ? force : nav.classList.contains('-translate-x-full');
+      nav.classList.toggle('-translate-x-full', !open);
+      overlay.classList.toggle('hidden', !open);
+    }
+
+    function toggleDrawer(open) {
+      const drawer = document.getElementById('lifecycleDrawer');
+      const overlay = document.getElementById('drawerOverlay');
+      drawer.classList.toggle('translate-x-full', !open);
+      overlay.classList.toggle('hidden', !open);
+      if (open) renderDrawer();
+    }
+
+    function renderDrawer() {
+      const p = getPatient();
+      if (!p) {
+        document.getElementById('drawerBody').innerHTML = `
+          <div class="p-8 text-center rounded-2xl bg-[#F4F9FE] border border-dashed border-[#B8DCFA] space-y-2.5">
+            <div class="text-[18px] font-bold text-[#1E293B]">暂未关联患者档案</div>
+            <p class="text-[15.5px] text-[#64748B] leading-relaxed">系统不会自动关联任何患者。请先在步骤 1「患者注册与身份匹配」中手动选择已有患者或新建患者档案。</p>
+          </div>
+        `;
+        return;
+      }
+
+      const f = p.followup;
+      const visitTotal = p.history.length > 0 ? p.history.length : 1;
+      const followupBadge = f.needFollowup === true
+        ? `<span class="text-[13.5px] font-bold px-2.5 py-0.5 rounded-full bg-[#E8F4FD] text-[#2684D9] border border-[#B8DCFA]">计划复诊：${f.nextDate}</span>`
+        : f.needFollowup === false
+          ? `<span class="text-[13.5px] font-bold px-2.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#475569]">无需复诊</span>`
+          : `<span class="text-[13.5px] font-semibold px-2.5 py-0.5 rounded-full bg-white text-[#64748B] border border-[#D6EAFA]">复诊待确认</span>`;
+
+      document.getElementById('drawerBody').innerHTML = `
+        <div class="p-5 rounded-2xl bg-[#F4F9FE] border border-[#D6EAFA] space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-[20px] font-bold text-[#1E293B]">${p.name} <span class="text-[15.5px] font-normal text-[#334155]">${p.gender} · ${p.age}岁</span></div>
+            <span class="text-[13.5px] font-bold px-3 py-0.5 rounded-full bg-white text-[#3898EC] border border-[#B8DCFA]">${p.visitType}</span>
+          </div>
+          <div class="text-[15px] text-[#334155]">${p.diagnosis}</div>
+          <div class="text-[14px] text-[#64748B] pt-1.5 border-t border-[#D6EAFA] flex flex-wrap justify-between gap-2">
+            <span>电话：${p.phone}</span>
+            <span>同步时间：${p.lastSyncTime}</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="p-4 rounded-2xl bg-white border border-[#D6EAFA]">
+            <div class="text-[14px] text-[#64748B]">累计归档就诊</div>
+            <div class="text-[24px] font-extrabold text-[#3898EC] mt-1">${visitTotal} 次</div>
+          </div>
+          <div class="p-4 rounded-2xl bg-white border border-[#D6EAFA]">
+            <div class="text-[14px] text-[#64748B]">本次 CMAF 风险</div>
+            <div class="text-[24px] font-extrabold text-[#1E293B] mt-1">${p.currentResult.riskScore} <span class="text-[14px] font-semibold text-[#3898EC]">${p.currentResult.riskLevel}</span></div>
+          </div>
+        </div>
+
+        <div class="p-5 rounded-2xl bg-white border border-[#D6EAFA] space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-[16.5px] font-bold text-[#1E293B]">最新随访与复诊状态</h3>
+            ${followupBadge}
+          </div>
+          <div class="text-[15px] text-[#334155]">
+            <span class="font-semibold text-[#1E293B]">执行方案：</span>${f.actualPlan}
+          </div>
+          ${f.needFollowup === true ? `
+            <div class="p-3.5 rounded-xl bg-[#F4F9FE] border border-[#D6EAFA] space-y-1.5 text-[14.5px] text-[#334155]">
+              <div><strong class="text-[#1E293B]">下次复诊日期：</strong>${f.nextDate}</div>
+              <div><strong class="text-[#1E293B]">必查项目：</strong>${f.checkItems.length ? f.checkItems.join('、') : '常规临床评估'}</div>
+              <div><strong class="text-[#1E293B]">复诊叮嘱：</strong>${f.reminder || '无特殊叮嘱'}</div>
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="space-y-3">
+          <h3 class="text-[16.5px] font-bold text-[#1E293B]">全周期档案时间线</h3>
+          ${p.history.length > 0 ? p.history.map(h => `
+            <div class="p-4 rounded-2xl bg-white border border-[#D6EAFA] space-y-1">
+              <div class="flex items-center justify-between text-[15px]">
+                <span class="font-bold text-[#1E293B]">${h.date} · ${h.stage}</span>
+                <span class="font-bold text-[#3898EC]">风险 ${h.riskScore}</span>
+              </div>
+              <div class="text-[14.5px] text-[#334155]">${h.regimen}</div>
+              <div class="text-[14px] text-[#64748B]">评估：${h.outcome}</div>
+            </div>
+          `).join('') : `
+            <div class="p-4 rounded-2xl bg-[#F9FCFF] border border-dashed border-[#B8DCFA] text-[15px] text-[#64748B] text-center">
+              初诊患者暂无既往归档记录，完成步骤 9 保存后将自动入库。
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 6. 左侧 1-9 步导航渲染与流转
+    // =========================================================================
+    function renderSidebar() {
+      const p = getPatient();
+      const completed = p ? p.completedSteps : [];
+      document.getElementById('progressCounter').textContent = `${currentStep} / ${STEPS.length}`;
+
+      document.getElementById('stepNavList').innerHTML = STEPS.map((step) => {
+        const isActive = step.id === currentStep;
+        const isDone = completed.includes(step.id);
+        const isLocked = !p && step.id > 1;
+
+        return `
+          <button onclick="goToStep(${step.id})" class="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left transition ${
+            isActive
+              ? 'bg-[#E8F4FD] text-[#2684D9] font-bold'
+              : isLocked
+                ? 'text-[#94A3B8] hover:bg-[#F8FBFF] font-medium opacity-70'
+                : 'text-[#1E293B] hover:bg-[#F2F8FE] font-medium'
+          }">
+            <span class="w-7 h-7 rounded-full flex items-center justify-center text-[14px] shrink-0 transition ${
+              isActive
+                ? 'bg-[#3898EC] text-white font-bold'
+                : isDone
+                  ? 'bg-[#D4ECFC] text-[#2684D9] font-bold'
+                  : 'bg-[#F4F9FE] text-[#334155] border border-[#B8DCFA]'
+            }">
+              ${isDone && !isActive
+                ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>'
+                : step.id}
+            </span>
+            <span class="text-[16px] truncate flex-1">${step.title}</span>
+          </button>
+        `;
+      }).join('');
+
+      document.getElementById('prevStepBtn').disabled = currentStep === 1;
+      const nextBtn = document.getElementById('nextStepBtn');
+      const nextLabel = document.getElementById('nextStepLabel');
+      if (currentStep === STEPS.length) {
+        nextBtn.disabled = true;
+        nextLabel.textContent = '已完成全部流程';
+      } else {
+        nextBtn.disabled = false;
+        nextLabel.textContent = '下一步';
+      }
+
+      document.getElementById('footerStepDots').innerHTML = STEPS.map(s => `
+        <button onclick="goToStep(${s.id})" title="${s.id}. ${s.title}" class="h-2 rounded-full transition-all ${s.id === currentStep ? 'w-7 bg-[#3898EC]' : completed.includes(s.id) ? 'w-2.5 bg-[#7CC2F8]' : 'w-2 bg-[#D4ECFC]'}"></button>
+      `).join('');
+    }
+
+    function markStepDone(stepId) {
+      const p = getPatient();
+      if (!p) return;
+      if (!p.completedSteps.includes(stepId)) p.completedSteps.push(stepId);
+    }
+
+    function goToStep(stepId) {
+      if (!getPatient() && stepId > 1) {
+        showToast('请先在步骤 1 手动选择已有患者或新建患者档案，关联后再进入下一步');
+        return;
+      }
+      markStepDone(currentStep);
+      currentStep = stepId;
+      toggleMobileSidebar(false);
+      renderSidebar();
+      renderStep();
+      document.getElementById('workspaceScroll').scrollTop = 0;
+    }
+
+    function navigateStep(delta) {
+      const target = currentStep + delta;
+      if (target >= 1 && target <= STEPS.length) goToStep(target);
+    }
+
+    // =========================================================================
+    // 7. 主路由：渲染当前步骤（严格不放每页顶部两行大标题/副标题）
+    // =========================================================================
+    function renderStep() {
+      destroyCharts();
+      if (!getPatient() && currentStep > 1) {
+        currentStep = 1;
+      }
+      const container = document.getElementById('stepContent');
+      container.classList.remove('fade-in');
+      void container.offsetWidth;
+      container.classList.add('fade-in');
+
+      switch (currentStep) {
+        case 1: renderStep1(container); break;
+        case 2: renderStep2(container); break;
+        case 3: renderStep3(container); break;
+        case 4: renderStep4(container); break;
+        case 5: renderStep5(container); break;
+        case 6: renderStep6(container); break;
+        case 7: renderStep7(container); break;
+        case 8: renderStep8(container); break;
+        case 9: renderStep9(container); break;
+      }
+    }
+
+    // =========================================================================
+    // 步骤 1：患者注册与身份匹配
+    // 要求：去掉左上角标题，最前面放放大的双按钮；淡天蓝搜索框；不含内部编号字段；
+    //       新建患者含身份证号和电话号码；绝不自动关联，点击选择后才关联。
+    // =========================================================================
+    function renderStep1(container) {
+      const p = getPatient();
+      const kw = searchKeyword.trim().toLowerCase();
+      const filtered = window.__apiSearchActive ? patientsData.slice() : patientsData.filter(pt => {
+        if (!kw) return true;
+        return (
+          pt.name.toLowerCase().includes(kw) ||
+          pt.idCard.toLowerCase().includes(kw) ||
+          pt.phone.toLowerCase().includes(kw) ||
+          pt.diagnosis.toLowerCase().includes(kw)
+        );
+      });
+
+      container.innerHTML = `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-6 space-y-6">
+            <!-- 最前方放置放大的核心模式切换按钮（无左上角标题行） -->
+            <div class="flex flex-wrap items-center justify-between gap-4">
+              <div class="flex flex-wrap items-center gap-4">
+                <button onclick="setRegisterMode('search')" class="px-7 py-3.5 rounded-2xl text-[19px] font-extrabold transition shadow-sm border-2 ${
+                  registerMode === 'search'
+                    ? 'bg-[#3898EC] text-white border-[#3898EC]'
+                    : 'bg-white text-[#2684D9] border-[#7CC2F8] hover:bg-[#E8F4FD]'
+                }">
+                  匹配已有患者
+                </button>
+                <button onclick="setRegisterMode('create')" class="px-7 py-3.5 rounded-2xl text-[19px] font-extrabold transition shadow-sm border-2 ${
+                  registerMode === 'create'
+                    ? 'bg-[#3898EC] text-white border-[#3898EC]'
+                    : 'bg-white text-[#2684D9] border-[#7CC2F8] hover:bg-[#E8F4FD]'
+                }">
+                  + 新建患者档案
+                </button>
+              </div>
+              ${p ? `
+                <button onclick="clearPatientSelection()" class="px-4 py-2 rounded-xl text-[15px] font-bold text-[#64748B] hover:text-[#2684D9] bg-[#F4F9FE] hover:bg-[#E8F4FD] border border-[#D6EAFA] transition">
+                  解除当前关联
+                </button>
+              ` : ''}
+            </div>
+
+            ${registerMode === 'search' ? `
+              <!-- 淡天蓝柔和搜索框（不含内部编号字段） -->
+              <div class="relative">
+                <svg class="w-5 h-5 text-[#3898EC] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/>
+                </svg>
+                <input
+                  id="patientSearchInput"
+                  type="text"
+                  value="${searchKeyword}"
+                  oninput="handleSearchInput(this.value)"
+                  placeholder="输入患者姓名、身份证号、电话号码或诊断关键词检索..."
+                  class="w-full pl-12 pr-4 py-3.5 rounded-xl bg-[#F2F8FE] border-[1.5px] border-[#B8DCFA] focus:border-[#6BB6F5] focus:bg-white focus:outline-none text-[16.5px] text-[#1E293B] placeholder-[#64748B] transition"
+                />
+              </div>
+
+              <!-- 患者匹配列表（点击后才关联） -->
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                ${filtered.length > 0 ? filtered.map(pt => {
+                  const isCurrent = Boolean(p && pt.uid === p.uid);
+                  return `
+                    <div onclick="selectPatientByUid('${pt.uid}')" class="cursor-pointer p-5 rounded-2xl border-2 transition space-y-2.5 ${
+                      isCurrent
+                        ? 'bg-[#E8F4FD] border-[#3898EC] shadow-sm'
+                        : 'bg-[#F9FCFF] border-[#D6EAFA] hover:border-[#7CC2F8] hover:bg-[#F2F8FE]'
+                    }">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                          <span class="text-[20px] font-bold text-[#1E293B]">${pt.name}</span>
+                          <span class="text-[16px] text-[#334155]">${pt.gender} · ${pt.age}岁</span>
+                        </div>
+                        <span class="text-[14px] font-bold px-3 py-0.5 rounded-full ${isCurrent ? 'bg-[#3898EC] text-white' : 'bg-white text-[#2684D9] border border-[#B8DCFA]'}">
+                          ${isCurrent ? '已关联' : '点击关联'}
+                        </span>
+                      </div>
+                      <div class="text-[15.5px] font-semibold text-[#1E293B]">${pt.diagnosis}</div>
+                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[14.5px] text-[#334155] pt-2 border-t border-[#D6EAFA]">
+                        <div>身份证：<span class="font-mono font-medium">${pt.idCard}</span></div>
+                        <div>电话：<span class="font-mono font-medium">${pt.phone}</span></div>
+                      </div>
+                    </div>
+                  `;
+                }).join('') : `
+                  <div class="col-span-full p-8 text-center rounded-2xl bg-[#F9FCFF] border border-dashed border-[#B8DCFA] text-[16px] text-[#64748B]">
+                    未检索到匹配的患者档案，可点击上方「+ 新建患者档案」建档。
+                  </div>
+                `}
+              </div>
+            ` : `
+              <!-- 新建患者档案表单（含身份证号、电话号码，不含内部编号字段） -->
+              <form onsubmit="handleCreatePatient(event)" class="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">
+                <div>
+                  <label class="block text-[15.5px] font-bold text-[#1E293B] mb-1.5">患者姓名 *</label>
+                  <input id="newPtName" required type="text" placeholder="请输入患者真实姓名" class="w-full px-4 py-3 rounded-xl bg-[#F4F9FE] border border-[#B8DCFA] focus:border-[#3898EC] focus:bg-white focus:outline-none text-[16px]" />
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-[15.5px] font-bold text-[#1E293B] mb-1.5">性别 *</label>
+                    <select id="newPtGender" class="w-full px-4 py-3 rounded-xl bg-[#F4F9FE] border border-[#B8DCFA] focus:border-[#3898EC] focus:bg-white focus:outline-none text-[16px]">
+                      <option value="男">男</option>
+                      <option value="女">女</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[15.5px] font-bold text-[#1E293B] mb-1.5">年龄 *</label>
+                    <input id="newPtAge" required type="number" min="1" max="120" placeholder="岁" class="w-full px-4 py-3 rounded-xl bg-[#F4F9FE] border border-[#B8DCFA] focus:border-[#3898EC] focus:bg-white focus:outline-none text-[16px]" />
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-[15.5px] font-bold text-[#1E293B] mb-1.5">身份证号 *</label>
+                  <input id="newPtIdCard" required type="text" maxlength="18" placeholder="请输入 18 位身份证号" class="w-full px-4 py-3 rounded-xl bg-[#F4F9FE] border border-[#B8DCFA] focus:border-[#3898EC] focus:bg-white focus:outline-none text-[16px] font-mono" />
+                </div>
+                <div>
+                  <label class="block text-[15.5px] font-bold text-[#1E293B] mb-1.5">电话号码 *</label>
+                  <input id="newPtPhone" required type="tel" maxlength="11" placeholder="请输入 11 位手机号码" class="w-full px-4 py-3 rounded-xl bg-[#F4F9FE] border border-[#B8DCFA] focus:border-[#3898EC] focus:bg-white focus:outline-none text-[16px] font-mono" />
+                </div>
+                <div class="md:col-span-2">
+                  <label class="block text-[15.5px] font-bold text-[#1E293B] mb-1.5">临床初步诊断 *</label>
+                  <input id="newPtDiag" required type="text" placeholder="例如：肺腺癌 IIIA 期 / 浸润性乳腺癌 IIB 期" class="w-full px-4 py-3 rounded-xl bg-[#F4F9FE] border border-[#B8DCFA] focus:border-[#3898EC] focus:bg-white focus:outline-none text-[16px]" />
+                </div>
+                <div class="md:col-span-2">
+                  <label class="block text-[15.5px] font-bold text-[#1E293B] mb-1.5">既往病史与关键治疗史</label>
+                  <textarea id="newPtHistory" rows="2" placeholder="简述既往手术、靶向/化疗史或合并基础疾病..." class="w-full px-4 py-3 rounded-xl bg-[#F4F9FE] border border-[#B8DCFA] focus:border-[#3898EC] focus:bg-white focus:outline-none text-[16px]"></textarea>
+                </div>
+                <div class="md:col-span-2 flex justify-end gap-3 pt-2">
+                  <button type="button" onclick="setRegisterMode('search')" class="px-6 py-3 rounded-xl border border-[#B8DCFA] bg-white hover:bg-[#F2F8FE] text-[#334155] font-bold text-[16px] transition">取消</button>
+                  <button type="submit" class="px-7 py-3 rounded-xl bg-[#3898EC] hover:bg-[#2684D9] text-white font-bold text-[16px] shadow-sm transition">保存建档并关联患者</button>
+                </div>
+              </form>
+            `}
+          </div>
+
+          <!-- 当前已关联患者档案摘要（仅在医生手动选择或建档后显示） -->
+          ${p ? `
+            <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-6 space-y-3 fade-in">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#D6EAFA]">
+                <h3 class="text-[19px] font-bold text-[#1E293B]">当前已关联患者档案</h3>
+                <span class="text-[14.5px] font-bold px-3 py-1 rounded-full bg-[#E8F4FD] text-[#2684D9] border border-[#B8DCFA]">${p.visitType} · 主治医师：${p.doctor}</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-[16px]">
+                <div><span class="text-[#64748B]">姓名：</span><strong class="text-[#1E293B]">${p.name}</strong>（${p.gender} · ${p.age}岁）</div>
+                <div><span class="text-[#64748B]">身份证号：</span><span class="font-mono font-semibold text-[#1E293B]">${p.idCard}</span></div>
+                <div><span class="text-[#64748B]">联系电话：</span><span class="font-mono font-semibold text-[#1E293B]">${p.phone}</span></div>
+                <div><span class="text-[#64748B]">最近同步：</span><span class="font-medium text-[#2684D9]">${p.lastSyncTime}</span></div>
+              </div>
+              <div class="text-[15.5px] text-[#334155] pt-2 border-t border-[#E8F4FD]">
+                <span class="font-bold text-[#1E293B]">诊断与病史：</span>${p.diagnosis} ｜ ${p.medicalHistory}
+              </div>
+            </div>
+          ` : `
+            <div class="bg-white rounded-2xl border border-dashed border-[#B8DCFA] p-6 text-center space-y-1.5">
+              <div class="text-[18px] font-bold text-[#334155]">尚未关联患者档案</div>
+              <p class="text-[15.5px] text-[#64748B]">请先在上方点击选择一位患者，或新建患者档案完成关联后，再进入后续诊疗分析步骤。</p>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function setRegisterMode(mode) {
+      registerMode = mode;
+      renderStep();
+    }
+
+    function handleSearchInput(val) {
+      searchKeyword = val;
+      const pos = document.getElementById('patientSearchInput')?.selectionStart || val.length;
+      renderStep();
+      const inp = document.getElementById('patientSearchInput');
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(pos, pos);
+      }
+    }
+
+    function selectPatientByUid(uid) {
+      const idx = patientsData.findIndex(item => item.uid === uid);
+      if (idx !== -1) selectPatient(idx);
+    }
+
+    function handleCreatePatient(e) {
+      e.preventDefault();
+      const name = document.getElementById('newPtName').value.trim();
+      const gender = document.getElementById('newPtGender').value;
+      const age = parseInt(document.getElementById('newPtAge').value, 10) || 50;
+      const idCard = document.getElementById('newPtIdCard').value.trim();
+      const phone = document.getElementById('newPtPhone').value.trim();
+      const diag = document.getElementById('newPtDiag').value.trim();
+      const hist = document.getElementById('newPtHistory').value.trim() || '初诊建档，暂无既往治疗记录。';
+
+      const newPt = JSON.parse(JSON.stringify(patientsData[1]));
+      newPt.uid = 'pt_' + Date.now();
+      newPt.name = name;
+      newPt.gender = gender;
+      newPt.age = age;
+      newPt.idCard = idCard;
+      newPt.phone = phone;
+      newPt.visitType = '初诊患者';
+      newPt.shortDiag = diag.slice(0, 22);
+      newPt.diagnosis = diag;
+      newPt.medicalHistory = hist;
+      newPt.lastSyncTime = '刚刚建档';
+      newPt.completedSteps = [1];
+      newPt.history = [];
+      newPt.followup.needFollowup = null;
+      newPt.followup.saved = false;
+      newPt.decision.signed = false;
+
+      patientsData.unshift(newPt);
+      registerMode = 'search';
+      searchKeyword = '';
+      selectPatient(0);
+    }
+
+    // =========================================================================
+    // 步骤 2：数据上传与质量检查（融合原 2、3 页）
+    // =========================================================================
+    function renderStep2(container) {
+      const p = getPatient();
+      const u = p.uploads;
+      const qcItems = [
+        { title: '病理图像处理', desc: '全切片 WSI 色彩归一化、组织区域分割与伪影剔除' },
+        { title: '多组学数据清洗', desc: '基因表达标准化、变异质控过滤与批次效应校正' },
+        { title: '跨模态身份匹配', desc: '病理、多组学与电子病历时间轴及样本一致性核验' },
+        { title: '字段完整性检查', desc: '核心临床分期、标志物与随访基线缺失值检测' }
+      ];
+
+      container.innerHTML = `
+        <div class="space-y-6">
+          <!-- 上半区：三模态数据上传 -->
+          <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-6 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h3 class="text-[19px] font-bold text-[#1E293B]">本次就诊多模态数据上传</h3>
+              <button onclick="loadMockUploads()" class="px-5 py-2.5 rounded-xl bg-[#E8F4FD] hover:bg-[#D4ECFC] text-[#2684D9] font-bold text-[15.5px] border border-[#B8DCFA] transition">
+                一键载入本次模拟数据
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+              ${[
+                { key: 'pathology', title: '病理图像（WSI）', accept: '.svs,.tif,.png,.jpg', data: u.pathology },
+                { key: 'omics', title: '多组学数据（NGS / RNA）', accept: '.vcf,.tsv,.csv', data: u.omics },
+                { key: 'clinical', title: '临床结构化信息（EMR）', accept: '.json,.csv,.pdf', data: u.clinical }
+              ].map(card => `
+                <div class="p-5 rounded-2xl bg-[#F9FCFF] border border-[#D6EAFA] flex flex-col justify-between gap-4">
+                  <div class="space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-[17px] font-bold text-[#1E293B]">${card.title}</span>
+                      <span class="text-[13.5px] font-bold px-2.5 py-0.5 rounded-full bg-[#E8F4FD] text-[#2684D9]">${card.data.status}</span>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-white border border-[#D6EAFA] space-y-1">
+                      <div class="text-[15px] font-mono font-semibold text-[#1E293B] truncate" title="${card.data.name}">${card.data.name}</div>
+                      <div class="text-[13.5px] text-[#64748B]">大小：${card.data.size}</div>
+                    </div>
+                    <p class="text-[14.5px] text-[#334155] leading-relaxed">${card.data.note}</p>
+                  </div>
+                  <label class="cursor-pointer w-full py-2.5 rounded-xl border border-[#7CC2F8] bg-white hover:bg-[#E8F4FD] text-[#2684D9] font-bold text-[15px] text-center transition">
+                    重新上传本地文件
+                    <input type="file" accept="${card.accept}" class="hidden" onchange="handleFileUpload('${card.key}', this)" />
+                  </label>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- 下半区：数据预处理与质量检查 -->
+          <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-6 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <h3 class="text-[19px] font-bold text-[#1E293B]">自动化数据预处理与质量检查</h3>
+                <span class="text-[14px] font-bold px-3 py-1 rounded-full ${qcDone ? 'bg-[#E8F4FD] text-[#2684D9]' : 'bg-[#FEF3C7] text-[#B45309]'}">
+                  ${isQcRunning ? '质检运行中...' : qcDone ? '全部质检通过' : '待执行质检'}
+                </span>
+              </div>
+              <button onclick="runQualityCheck()" ${isQcRunning ? 'disabled' : ''} class="px-5 py-2.5 rounded-xl bg-[#3898EC] hover:bg-[#2684D9] text-white font-bold text-[15.5px] disabled:opacity-50 transition shadow-sm">
+                ${isQcRunning ? '正在校验...' : '重新执行质量检查'}
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${qcItems.map((item, idx) => `
+                <div class="p-4 rounded-2xl bg-[#F9FCFF] border border-[#D6EAFA] space-y-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[16.5px] font-bold text-[#1E293B]">${item.title}</span>
+                    <span class="text-[14.5px] font-bold text-[#2684D9]">${qcProgress[idx]}%</span>
+                  </div>
+                  <div class="w-full h-2.5 bg-[#E2EFFC] rounded-full overflow-hidden">
+                    <div class="h-full bg-[#3898EC] rounded-full transition-all duration-300" style="width: ${qcProgress[idx]}%"></div>
+                  </div>
+                  <p class="text-[14.5px] text-[#64748B]">${item.desc}</p>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function handleFileUpload(key, input) {
+      if (!input.files || !input.files[0]) return;
+      const file = input.files[0];
+      const p = getPatient();
+      p.uploads[key] = {
+        name: file.name,
+        size: (file.size / (1024 * 1024)).toFixed(2) + ' MB',
+        status: '已上传',
+        note: '已完成本地文件读取，建议点击下方按钮重新执行质量检查。'
+      };
+      qcDone = false;
+      qcProgress = [0, 0, 0, 0];
+      renderStep();
+      showToast(`已载入文件：${file.name}`);
+    }
+
+    function loadMockUploads() {
+      showToast('已同步载入患者最新病理、多组学与临床模拟数据');
+      runQualityCheck();
+    }
+
+    function runQualityCheck() {
+      if (isQcRunning) return;
+      isQcRunning = true;
+      qcDone = false;
+      qcProgress = [15, 10, 5, 0];
+      renderStep();
+
+      let tick = 0;
+      const timer = setInterval(() => {
+        tick++;
+        qcProgress = qcProgress.map((val, i) => Math.min(100, val + 25 + i * 5));
+        if (qcProgress.every(v => v >= 100) || tick >= 5) {
+          qcProgress = [100, 100, 100, 100];
+          isQcRunning = false;
+          qcDone = true;
+          clearInterval(timer);
+          showToast('4 项数据预处理与质量检查已全部通过');
+        }
+        if (currentStep === 2) renderStep();
+      }, 260);
+    }
+
+    // =========================================================================
+    // 步骤 3：本次结果分析（位于患者历史数据库之前）
+    // 要求：删掉多模态权重图，替换为阶段性风险预测图
+    // =========================================================================
+    function renderStep3(container) {
+      const p = getPatient();
+      const r = p.currentResult;
+
+      container.innerHTML = `
+        <div class="space-y-6">
+          <!-- 核心单次分析指标卡 -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white rounded-2xl border border-[#D6EAFA] p-5 shadow-sm">
+              <div class="text-[15px] text-[#64748B] font-medium">本次 CMAF 综合风险评分</div>
+              <div class="text-[32px] font-extrabold text-[#3898EC] mt-1">${r.riskScore} <span class="text-[16px] font-semibold text-[#64748B]">/ 100</span></div>
+            </div>
+            <div class="bg-white rounded-2xl border border-[#D6EAFA] p-5 shadow-sm">
+              <div class="text-[15px] text-[#64748B] font-medium">当前风险分层</div>
+              <div class="text-[28px] font-extrabold text-[#1E293B] mt-1.5">${r.riskLevel}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-[#D6EAFA] p-5 shadow-sm">
+              <div class="text-[15px] text-[#64748B] font-medium">多模态模型置信度</div>
+              <div class="text-[28px] font-extrabold text-[#2684D9] mt-1.5">${r.confidence}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-[#D6EAFA] p-5 shadow-sm">
+              <div class="text-[15px] text-[#64748B] font-medium">主要风险驱动模态</div>
+              <div class="text-[18px] font-bold text-[#1E293B] mt-2 leading-snug">${r.primaryDriver}</div>
+            </div>
+          </div>
+
+          <!-- 本次阶段性风险预测图 -->
+          <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-[19px] font-bold text-[#1E293B]">本次阶段性风险预测图</h3>
+              <span class="text-[14.5px] font-semibold text-[#2684D9] bg-[#E8F4FD] px-3 py-1 rounded-full">6 个月 — 5 年动态风险推演</span>
+            </div>
+            <div class="h-[310px] w-full">
+              <canvas id="stageRiskChart"></canvas>
+            </div>
+          </div>
+
+          <!-- 关键异常指标与临床判读 -->
+          <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-6 space-y-4">
+            <h3 class="text-[19px] font-bold text-[#1E293B]">本次关键特征检出与临床判读</h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              ${r.findings.map(item => `
+                <div class="p-5 rounded-2xl bg-[#F9FCFF] border border-[#D6EAFA] space-y-2">
+                  <span class="inline-block text-[13.5px] font-bold px-3 py-0.5 rounded-full bg-[#E8F4FD] text-[#2684D9]">${item.tag}</span>
+                  <div class="text-[17px] font-bold text-[#1E293B]">${item.title}</div>
+                  <p class="text-[15px] text-[#334155] leading-relaxed">${item.detail}</p>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+
+      const ctx = document.getElementById('stageRiskChart');
+      if (ctx) {
+        activeCharts.push(new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: r.stageLabels,
+            datasets: [
+              {
+                label: '预测复发风险 (%)',
+                data: r.recurrenceRisk,
+                borderColor: '#3898EC',
+                backgroundColor: 'rgba(56, 152, 236, 0.14)',
+                fill: true,
+                tension: 0.35,
+                borderWidth: 3,
+                pointRadius: 5,
+                pointBackgroundColor: '#3898EC'
+              },
+              {
+                label: '预测疾病进展风险 (%)',
+                data: r.progressionRisk,
+                borderColor: '#F59E0B',
+                backgroundColor: 'rgba(245, 158, 11, 0.08)',
+                fill: true,
+                tension: 0.35,
+                borderWidth: 3,
+                pointRadius: 5,
+                pointBackgroundColor: '#F59E0B'
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                position: 'top',
+                labels: { font: { size: 15, weight: '600' }, color: '#1E293B', padding: 18 }
+              }
+            },
+            scales: {
+              x: { ticks: { font: { size: 14.5 }, color: '#334155' }, grid: { color: '#EDF5FD' } },
+              y: {
+                beginAtZero: true,
+                max: 70,
+                ticks: { font: { size: 14.5 }, color: '#334155', callback: v => v + '%' },
+                grid: { color: '#EDF5FD' }
+              }
+            }
+          }
+        }));
+      }
+    }
+
+    // =========================================================================
+    // 步骤 4：患者历史数据库
+    // 要求：第一行无括号文字；打开即可直接看到全部历次就诊信息（无需手动展开）
+    // =========================================================================
+    function renderStep4(container) {
+      const p = getPatient();
+      container.innerHTML = `
+        <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-6 space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E8F4FD]">
+            <h3 class="text-[19px] font-bold text-[#1E293B]">历次就诊与治疗历史记录</h3>
+            <span class="text-[15px] font-bold text-[#2684D9] bg-[#E8F4FD] px-3.5 py-1 rounded-full">共 ${p.history.length} 条历史归档</span>
+          </div>
+
+          ${p.history.length > 0 ? `
+            <div class="space-y-5 relative before:hidden sm:before:block before:absolute before:left-4 before:top-3 before:bottom-3 before:w-0.5 before:bg-[#CBE6FC]">
+              ${p.history.map((h) => `
+                <div class="sm:pl-11 relative">
+                  <span class="hidden sm:flex w-4 h-4 rounded-full bg-[#3898EC] border-4 border-[#E8F4FD] absolute left-[9px] top-6"></span>
+                  <div class="p-5 rounded-2xl bg-[#F9FCFF] border border-[#D6EAFA] space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E8F4FD]">
+                      <div class="flex flex-wrap items-center gap-3">
+                        <span class="text-[18px] font-extrabold text-[#1E293B]">${h.date}</span>
+                        <span class="text-[14.5px] font-bold px-3 py-0.5 rounded-full bg-[#E8F4FD] text-[#2684D9]">${h.stage}</span>
+                        <span class="text-[14.5px] font-semibold text-[#334155]">评估结果：${h.outcome}</span>
+                      </div>
+                      <span class="text-[15.5px] font-extrabold text-[#3898EC]">CMAF 风险评分：${h.riskScore}</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-[15.5px]">
+                      <div class="p-3.5 rounded-xl bg-white border border-[#E8F4FD]">
+                        <div class="text-[14px] font-bold text-[#2684D9] mb-1">治疗方案</div>
+                        <div class="text-[#1E293B]">${h.regimen}</div>
+                      </div>
+                      <div class="p-3.5 rounded-xl bg-white border border-[#E8F4FD]">
+                        <div class="text-[14px] font-bold text-[#2684D9] mb-1">关键临床指标</div>
+                        <div class="text-[#1E293B]">${h.clinical}</div>
+                      </div>
+                      <div class="p-3.5 rounded-xl bg-white border border-[#E8F4FD]">
+                        <div class="text-[14px] font-bold text-[#2684D9] mb-1">病理特征摘要</div>
+                        <div class="text-[#1E293B]">${h.pathology}</div>
+                      </div>
+                      <div class="p-3.5 rounded-xl bg-white border border-[#E8F4FD]">
+                        <div class="text-[14px] font-bold text-[#2684D9] mb-1">多组学检测摘要</div>
+                        <div class="text-[#1E293B]">${h.omics}</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `
+            <div class="p-10 text-center rounded-2xl bg-[#F9FCFF] border border-dashed border-[#B8DCFA] space-y-2">
+              <div class="text-[18px] font-bold text-[#1E293B]">该患者为初诊建档，暂无既往历史记录</div>
+              <p class="text-[15.5px] text-[#64748B]">本次就诊完成并保存随访记录后，将自动作为首条全周期记录归档至此。</p>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 步骤 5：患者纵向综合分析
+    // =========================================================================
+    function renderStep5(container) {
+      const p = getPatient();
+      const lg = p.longitudinal;
+
+      container.innerHTML = `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-[19px] font-bold text-[#1E293B]">纵向多模态风险演变趋势</h3>
+              <span class="text-[14.5px] font-semibold text-[#2684D9] bg-[#E8F4FD] px-3 py-1 rounded-full">CMAF 评分与关键指标联动</span>
+            </div>
+            <div class="p-4 rounded-xl bg-[#F4F9FE] border border-[#D6EAFA] text-[15.5px] text-[#1E293B] leading-relaxed">
+              ${lg.summary}
+            </div>
+            <div class="h-[300px] w-full">
+              <canvas id="longitudinalChart"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-6 space-y-4">
+            <h3 class="text-[19px] font-bold text-[#1E293B]">历次核心指标纵向对比</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-[15.5px]">
+                <thead>
+                  <tr class="bg-[#F4F9FE] text-[#2684D9] border-b border-[#D6EAFA]">
+                    <th class="py-3.5 px-4 font-bold rounded-tl-xl">监测指标</th>
+                    <th class="py-3.5 px-4 font-bold">初诊基线</th>
+                    <th class="py-3.5 px-4 font-bold">上次复查</th>
+                    <th class="py-3.5 px-4 font-bold">本次检测</th>
+                    <th class="py-3.5 px-4 font-bold rounded-tr-xl">变化判读</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E8F4FD]">
+                  ${lg.markers.map(m => `
+                    <tr class="hover:bg-[#F9FCFF]">
+                      <td class="py-3.5 px-4 font-bold text-[#1E293B]">${m.name}</td>
+                      <td class="py-3.5 px-4 text-[#334155]">${m.baseline}</td>
+                      <td class="py-3.5 px-4 text-[#334155]">${m.prev}</td>
+                      <td class="py-3.5 px-4 font-bold text-[#2684D9]">${m.current}</td>
+                      <td class="py-3.5 px-4"><span class="px-3 py-1 rounded-full text-[14px] font-semibold bg-[#E8F4FD] text-[#2684D9]">${m.trend}</span></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const ctx = document.getElementById('longitudinalChart');
+      if (ctx) {
+        activeCharts.push(new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: lg.labels,
+            datasets: [
+              {
+                label: 'CMAF 综合风险评分',
+                data: lg.riskTrend,
+                borderColor: '#3898EC',
+                backgroundColor: 'rgba(56, 152, 236, 0.14)',
+                fill: true,
+                tension: 0.3,
+                borderWidth: 3,
+                pointRadius: 6,
+                pointBackgroundColor: '#3898EC'
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { labels: { font: { size: 15, weight: '600' }, color: '#1E293B' } }
+            },
+            scales: {
+              x: { ticks: { font: { size: 14.5 }, color: '#334155' }, grid: { color: '#EDF5FD' } },
+              y: { beginAtZero: true, max: 100, ticks: { font: { size: 14.5 }, color: '#334155' }, grid: { color: '#EDF5FD' } }
+            }
+          }
+        }));
+      }
+    }
+
+    // =========================================================================
+    // 步骤 6：患者预后与风险分析（已删除临床指南推荐和药物循证依据模块）
+    // =========================================================================
+    function renderStep6(container) {
+      const p = getPatient();
+      const pr = p.prognosis;
+
+      container.innerHTML = `
+        <div class="space-y-6">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white rounded-2xl border border-[#D6EAFA] p-5 shadow-sm">
+              <div class="text-[15px] text-[#64748B] font-medium">1 年预测生存概率</div>
+              <div class="text-[32px] font-extrabold text-[#3898EC] mt-1">${pr.surv1y}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-[#D6EAFA] p-5 shadow-sm">
+              <div class="text-[15px] text-[#64748B] font-medium">3 年预测生存概率</div>
+              <div class="text-[32px] font-extrabold text-[#2684D9] mt-1">${pr.surv3y}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-[#D6EAFA] p-5 shadow-sm">
+              <div class="text-[15px] text-[#64748B] font-medium">5 年预测生存概率</div>
+              <div class="text-[32px] font-extrabold text-[#1E293B] mt-1">${pr.surv5y}</div>
+            </div>
+            <div class="bg-white rounded-2xl border border-[#D6EAFA] p-5 shadow-sm">
+              <div class="text-[15px] text-[#64748B] font-medium">风险动态变化</div>
+              <div class="text-[20px] font-bold text-[#2684D9] mt-2.5">${pr.riskDelta}</div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-[19px] font-bold text-[#1E293B]">Kaplan-Meier 生存概率预测曲线</h3>
+              <span class="text-[14.5px] font-semibold text-[#2684D9] bg-[#E8F4FD] px-3 py-1 rounded-full">现行维持 vs 推荐强化方案预测对比</span>
+            </div>
+            <div class="h-[340px] w-full">
+              <canvas id="kmCurveChart"></canvas>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const ctx = document.getElementById('kmCurveChart');
+      if (ctx) {
+        activeCharts.push(new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: pr.kmMonths.map(m => m + '月'),
+            datasets: [
+              {
+                label: '推荐强化方案预测生存率 (%)',
+                data: pr.kmOptimized,
+                borderColor: '#3898EC',
+                backgroundColor: 'rgba(56, 152, 236, 0.12)',
+                stepped: true,
+                fill: true,
+                borderWidth: 3,
+                pointRadius: 3
+              },
+              {
+                label: '维持现行方案预测生存率 (%)',
+                data: pr.kmCurrent,
+                borderColor: '#94A3B8',
+                borderDash: [6, 5],
+                stepped: true,
+                fill: false,
+                borderWidth: 2.5,
+                pointRadius: 3
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { labels: { font: { size: 15, weight: '600' }, color: '#1E293B', padding: 16 } }
+            },
+            scales: {
+              x: { ticks: { font: { size: 14.5 }, color: '#334155' }, grid: { color: '#EDF5FD' } },
+              y: {
+                min: 40,
+                max: 100,
+                ticks: { font: { size: 14.5 }, color: '#334155', callback: v => v + '%' },
+                grid: { color: '#EDF5FD' }
+              }
+            }
+          }
+        }));
+      }
+    }
+
+    // =========================================================================
+    // 步骤 7：多套治疗方案生成与比较
+    // 要求：上面放三个方案（具体内容默认收缩），下面放两个直观风险/获益对比图；
+    //       点击方案仅选中高亮，不自动跳转下一页。
+    // =========================================================================
+    function renderStep7(container) {
+      const p = getPatient();
+      const selectedPlan = p.plans.find(pl => pl.id === p.selectedPlanId) || p.plans[0];
+
+      container.innerHTML = `
+        <div class="space-y-6">
+          <!-- 上方：三套候选方案卡片（默认收缩，点击仅选中不自动跳转） -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            ${p.plans.map(plan => {
+              const isSelected = plan.id === p.selectedPlanId;
+              const isExpanded = expandedPlanIds.has(plan.id);
+              return `
+                <div onclick="selectPlanOnly('${plan.id}')" class="cursor-pointer bg-white rounded-2xl border-2 p-5 shadow-sm transition flex flex-col justify-between gap-4 ${
+                  isSelected ? 'border-[#3898EC] ring-2 ring-[#3898EC]/20 bg-[#F9FCFF]' : 'border-[#D6EAFA] hover:border-[#7CC2F8]'
+                }">
+                  <div class="space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-[13.5px] font-bold px-3 py-0.5 rounded-full ${isSelected ? 'bg-[#3898EC] text-white' : 'bg-[#E8F4FD] text-[#2684D9]'}">${plan.badge}</span>
+                      <span class="text-[14px] font-bold ${isSelected ? 'text-[#2684D9]' : 'text-[#64748B]'}">${isSelected ? '● 已选中' : '点击选择'}</span>
+                    </div>
+                    <h4 class="text-[18px] font-extrabold text-[#1E293B] leading-snug">${plan.name}</h4>
+
+                    <div class="grid grid-cols-2 gap-2.5 pt-1">
+                      <div class="p-3 rounded-xl bg-[#E8F4FD]">
+                        <div class="text-[13px] text-[#2684D9] font-semibold">预期获益指数</div>
+                        <div class="text-[20px] font-extrabold text-[#1E293B]">${plan.benefitScore} 分</div>
+                      </div>
+                      <div class="p-3 rounded-xl bg-[#F4F9FE] border border-[#D6EAFA]">
+                        <div class="text-[13px] text-[#64748B] font-semibold">综合风险评级</div>
+                        <div class="text-[18px] font-extrabold text-[#1E293B]">${plan.riskLabel}</div>
+                      </div>
+                    </div>
+
+                    <!-- 可收缩详情区域 -->
+                    ${isExpanded ? `
+                      <div class="pt-3 border-t border-[#D6EAFA] space-y-2.5 text-[15px] text-[#334155] fade-in">
+                        <div><strong class="text-[#1E293B]">预期获益：</strong>${plan.expectedBenefit}</div>
+                        <div><strong class="text-[#1E293B]">适用条件：</strong>${plan.indication}</div>
+                        <div><strong class="text-[#1E293B]">潜在风险：</strong>${plan.adverseRisk}</div>
+                        <div><strong class="text-[#1E293B]">证据来源：</strong>${plan.evidence}</div>
+                      </div>
+                    ` : ''}
+                  </div>
+
+                  <div class="flex items-center justify-between gap-2 pt-2 border-t border-[#E8F4FD]">
+                    <button type="button" onclick="event.stopPropagation(); togglePlanExpand('${plan.id}')" class="px-3.5 py-2 rounded-xl bg-[#F4F9FE] hover:bg-[#E8F4FD] text-[#2684D9] font-bold text-[14.5px] transition">
+                      ${isExpanded ? '收起具体内容 ▲' : '展开具体内容 ▼'}
+                    </button>
+                    <button type="button" onclick="event.stopPropagation(); selectPlanOnly('${plan.id}')" class="px-4 py-2 rounded-xl font-bold text-[14.5px] transition ${
+                      isSelected ? 'bg-[#3898EC] text-white' : 'bg-white border border-[#7CC2F8] text-[#2684D9] hover:bg-[#E8F4FD]'
+                    }">
+                      ${isSelected ? '当前已选' : '选择此方案'}
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- 下方：两个直观的风险与获益对比图 -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- 左图：多方案 4 维度风险分组柱状图 -->
+            <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-6 space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-[18.5px] font-bold text-[#1E293B]">多方案综合风险多维对比图</h3>
+                <span class="text-[13.5px] text-[#64748B]">数值越低越安全</span>
+              </div>
+              <div class="h-[290px] w-full">
+                <canvas id="planRiskBarChart"></canvas>
+              </div>
+            </div>
+
+            <!-- 右图：预期生存获益 vs 综合风险等级直观对比 -->
+            <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-6 space-y-5 flex flex-col justify-between">
+              <div class="space-y-4">
+                <h3 class="text-[18.5px] font-bold text-[#1E293B]">预期生存获益 vs 综合风险等级</h3>
+                <div class="space-y-5">
+                  ${p.plans.map(plan => `
+                    <div class="p-4 rounded-2xl ${plan.id === p.selectedPlanId ? 'bg-[#E8F4FD] border border-[#7CC2F8]' : 'bg-[#F9FCFF] border border-[#D6EAFA]'} space-y-2.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="text-[16px] font-bold text-[#1E293B] truncate">${plan.name.split('：')[0]}</span>
+                        <span class="text-[13.5px] font-bold px-2.5 py-0.5 rounded-full bg-white text-[#2684D9] border border-[#B8DCFA]">${plan.riskLabel}</span>
+                      </div>
+                      <div class="space-y-1.5">
+                        <div class="flex justify-between text-[14px] font-semibold">
+                          <span class="text-[#2684D9]">预期生存获益</span>
+                          <span class="text-[#1E293B]">${plan.benefitScore}%</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-white rounded-full overflow-hidden border border-[#D6EAFA]">
+                          <div class="h-full bg-[#3898EC] rounded-full" style="width:${plan.benefitScore}%"></div>
+                        </div>
+                      </div>
+                      <div class="space-y-1.5">
+                        <div class="flex justify-between text-[14px] font-semibold">
+                          <span class="text-[#D97706]">综合潜在风险</span>
+                          <span class="text-[#1E293B]">${plan.riskScore}%</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-white rounded-full overflow-hidden border border-[#D6EAFA]">
+                          <div class="h-full bg-[#F59E0B] rounded-full" style="width:${plan.riskScore}%"></div>
+                        </div>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 底部手动确认栏 -->
+          <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-5 flex flex-wrap items-center justify-between gap-4">
+            <div class="text-[16px] text-[#334155]">
+              当前选中：<strong class="text-[#1E293B]">${selectedPlan.name}</strong>
+            </div>
+            <button onclick="goToStep(8)" class="px-6 py-3 rounded-xl bg-[#3898EC] hover:bg-[#2684D9] text-white font-bold text-[16px] shadow-sm transition">
+              确认所选方案并进入医生审核 →
+            </button>
+          </div>
+        </div>
+      `;
+
+      const ctx = document.getElementById('planRiskBarChart');
+      if (ctx) {
+        activeCharts.push(new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: ['复发风险', '毒副作用', '耐药风险', '治疗负担'],
+            datasets: [
+              { label: '方案 A', data: p.plans[0].metrics, backgroundColor: '#3898EC', borderRadius: 6 },
+              { label: '方案 B', data: p.plans[1].metrics, backgroundColor: '#7CC2F8', borderRadius: 6 },
+              { label: '方案 C', data: p.plans[2].metrics, backgroundColor: '#F59E0B', borderRadius: 6 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'top', labels: { font: { size: 14.5, weight: '600' }, color: '#1E293B' } }
+            },
+            scales: {
+              x: { ticks: { font: { size: 14.5 }, color: '#334155' }, grid: { display: false } },
+              y: { beginAtZero: true, max: 70, ticks: { font: { size: 14 }, color: '#334155' }, grid: { color: '#EDF5FD' } }
+            }
+          }
+        }));
+      }
+    }
+
+    function selectPlanOnly(planId) {
+      const p = getPatient();
+      p.selectedPlanId = planId;
+      const plan = p.plans.find(pl => pl.id === planId);
+      if (plan) {
+        p.followup.actualPlan = plan.name.replace(/^方案 [A-C]：/, '');
+      }
+      renderStep();
+      showToast(`已选中：${plan ? plan.name : ''}`);
+    }
+
+    function togglePlanExpand(planId) {
+      if (expandedPlanIds.has(planId)) {
+        expandedPlanIds.delete(planId);
+      } else {
+        expandedPlanIds.add(planId);
+      }
+      renderStep();
+    }
+
+    // =========================================================================
+    // 步骤 8：医生审核与临床决策
+    // 要求：唯一「医生个性化调整」淡蓝边框框起，首行标蓝；两个输入框用淡蓝框、
+    //       与上面预期获益一致的淡蓝底色(#E8F4FD)、黑色字体(#111827)。
+    // =========================================================================
+    function renderStep8(container) {
+      const p = getPatient();
+      const plan = p.plans.find(pl => pl.id === p.selectedPlanId) || p.plans[0];
+      const d = p.decision;
+
+      container.innerHTML = `
+        <div class="space-y-6">
+          <!-- 已选方案摘要与预期获益 -->
+          <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-[19px] font-bold text-[#1E293B]">待审核临床推荐方案</h3>
+              <span class="text-[14.5px] font-bold px-3.5 py-1 rounded-full bg-[#E8F4FD] text-[#2684D9]">${plan.badge}</span>
+            </div>
+            <div class="text-[20px] font-extrabold text-[#1E293B]">${plan.name}</div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="p-4 rounded-xl bg-[#E8F4FD] border border-[#CBE6FC]">
+                <div class="text-[14.5px] font-bold text-[#2684D9] mb-1">预期获益</div>
+                <div class="text-[15.5px] text-[#111827] leading-relaxed">${plan.expectedBenefit}</div>
+              </div>
+              <div class="p-4 rounded-xl bg-[#F9FCFF] border border-[#D6EAFA]">
+                <div class="text-[14.5px] font-bold text-[#1E293B] mb-1">潜在风险提示</div>
+                <div class="text-[15.5px] text-[#334155] leading-relaxed">${plan.adverseRisk}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 唯一的医生个性化调整区（淡蓝边框 + 蓝字首行 + 淡蓝底黑字双输入框） -->
+          <div class="bg-white rounded-2xl border-2 border-[#7CC2F8] shadow-sm p-6 space-y-5">
+            <div class="text-[19px] font-extrabold text-[#3898EC]">医生个性化调整</div>
+
+            <div class="space-y-4">
+              <div>
+                <label class="block text-[16px] font-bold text-[#1E293B] mb-2">最终治疗方案与剂量微调</label>
+                <textarea
+                  id="doctorAdjustmentInput"
+                  rows="3"
+                  oninput="updateDoctorDecision('customAdjustment', this.value)"
+                  placeholder="请输入个体化剂量、周期调整或联合用药意见..."
+                  class="w-full px-4 py-3.5 rounded-xl bg-[#E8F4FD] border-[1.5px] border-[#7CC2F8] focus:border-[#3898EC] focus:outline-none text-[16px] text-[#111827] placeholder-[#64748B] leading-relaxed"
+                >${d.customAdjustment}</textarea>
+              </div>
+
+              <div>
+                <label class="block text-[16px] font-bold text-[#1E293B] mb-2">临床审核备注</label>
+                <textarea
+                  id="doctorNoteInput"
+                  rows="3"
+                  oninput="updateDoctorDecision('doctorNote', this.value)"
+                  placeholder="请输入合并症评估、知情同意沟通记录或不良反应预防嘱托..."
+                  class="w-full px-4 py-3.5 rounded-xl bg-[#E8F4FD] border-[1.5px] border-[#7CC2F8] focus:border-[#3898EC] focus:outline-none text-[16px] text-[#111827] placeholder-[#64748B] leading-relaxed"
+                >${d.doctorNote}</textarea>
+              </div>
+            </div>
+
+            <div class="pt-4 border-t border-[#E8F4FD] flex flex-wrap items-center justify-between gap-4">
+              <div class="text-[15.5px] text-[#334155]">
+                ${d.signed
+                  ? `<span class="font-bold text-[#2684D9]">✓ 已完成电子签章确认</span>（主治医师：${p.doctor} · ${d.signedTime}）`
+                  : `审核医师：<strong class="text-[#1E293B]">${p.doctor} 主任医师</strong>`}
+              </div>
+              <button onclick="signClinicalDecision()" class="px-7 py-3 rounded-xl bg-[#3898EC] hover:bg-[#2684D9] text-white font-bold text-[16.5px] shadow-sm transition">
+                ${d.signed ? '更新审核签章' : '确认决策并电子签章'}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function updateDoctorDecision(field, value) {
+      const p = getPatient();
+      p.decision[field] = value;
+    }
+
+    function signClinicalDecision() {
+      const p = getPatient();
+      const now = new Date();
+      const ts = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      p.decision.signed = true;
+      p.decision.signedTime = ts;
+      markStepDone(8);
+      renderSidebar();
+      renderStep();
+      showToast('已完成主治医师电子签章确认，可进入步骤 9 记录随访');
+    }
+
+    // =========================================================================
+    // 步骤 9：治疗记录与持续随访
+    // 要求：「是否需要复诊」放在最上方，且只有已经选择了「需要复诊」时下方复诊规划才出现
+    // =========================================================================
+    function renderStep9(container) {
+      const p = getPatient();
+      const f = p.followup;
+      const allCheckOptions = ['胸部增强CT', '乳腺超声/MRI', '肿瘤标志物(CEA)', 'ctDNA MRD检测', '血常规与肝肾功能', '心脏彩超(LVEF)'];
+
+      container.innerHTML = `
+        <div class="space-y-6">
+          <!-- 最上方：是否需要复诊选择栏（默认未选中；仅选择“需要复诊”时才出现下方复诊规划） -->
+          <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-6 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3 class="text-[19px] font-bold text-[#1E293B]">是否需要复诊</h3>
+              <p class="text-[15px] text-[#64748B] mt-0.5">请选择本次治疗后的复诊安排，选择「需要复诊」后将展开详细复诊规划。</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <button type="button" onclick="setNeedFollowup(true)" class="px-6 py-3 rounded-xl text-[17px] font-extrabold border-2 transition ${
+                f.needFollowup === true
+                  ? 'bg-[#3898EC] text-white border-[#3898EC] shadow-sm'
+                  : 'bg-white text-[#2684D9] border-[#7CC2F8] hover:bg-[#E8F4FD]'
+              }">
+                需要复诊
+              </button>
+              <button type="button" onclick="setNeedFollowup(false)" class="px-6 py-3 rounded-xl text-[17px] font-extrabold border-2 transition ${
+                f.needFollowup === false
+                  ? 'bg-[#3898EC] text-white border-[#3898EC] shadow-sm'
+                  : 'bg-white text-[#334155] border-[#CBD5E1] hover:bg-[#F1F5F9]'
+              }">
+                不需要复诊
+              </button>
+            </div>
+          </div>
+
+          <!-- 实际治疗执行记录 -->
+          <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-6 space-y-5">
+            <h3 class="text-[19px] font-bold text-[#1E293B]">本次治疗执行与随访记录</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div>
+                <label class="block text-[15.5px] font-bold text-[#1E293B] mb-1.5">实际采用治疗方案</label>
+                <input type="text" value="${f.actualPlan}" oninput="updateFollowupField('actualPlan', this.value)" class="w-full px-4 py-3 rounded-xl bg-[#F4F9FE] border border-[#B8DCFA] focus:border-[#3898EC] focus:bg-white focus:outline-none text-[16px]" />
+              </div>
+              <div>
+                <label class="block text-[15.5px] font-bold text-[#1E293B] mb-1.5">治疗反应与耐受性评估</label>
+                <input type="text" value="${f.response}" oninput="updateFollowupField('response', this.value)" class="w-full px-4 py-3 rounded-xl bg-[#F4F9FE] border border-[#B8DCFA] focus:border-[#3898EC] focus:bg-white focus:outline-none text-[16px]" />
+              </div>
+              <div class="md:col-span-2">
+                <label class="block text-[15.5px] font-bold text-[#1E293B] mb-1.5">本次治疗过程与随访备注</label>
+                <textarea rows="2" oninput="updateFollowupField('recordNote', this.value)" class="w-full px-4 py-3 rounded-xl bg-[#F4F9FE] border border-[#B8DCFA] focus:border-[#3898EC] focus:bg-white focus:outline-none text-[16px]">${f.recordNote}</textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- 仅当医生明确选择「需要复诊」时才出现下方复诊规划 -->
+          ${f.needFollowup === true ? `
+            <div class="bg-white rounded-2xl border border-[#7CC2F8] shadow-sm p-6 space-y-5 fade-in">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-[19px] font-bold text-[#2684D9]">下次复诊规划</h3>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-[14.5px] text-[#64748B]">快捷设置：</span>
+                  <button type="button" onclick="setQuickFollowupMonths(1)" class="px-3.5 py-1.5 rounded-lg bg-[#E8F4FD] hover:bg-[#D4ECFC] text-[#2684D9] font-bold text-[14.5px] transition">1 个月后</button>
+                  <button type="button" onclick="setQuickFollowupMonths(3)" class="px-3.5 py-1.5 rounded-lg bg-[#E8F4FD] hover:bg-[#D4ECFC] text-[#2684D9] font-bold text-[14.5px] transition">3 个月后</button>
+                  <button type="button" onclick="setQuickFollowupMonths(6)" class="px-3.5 py-1.5 rounded-lg bg-[#E8F4FD] hover:bg-[#D4ECFC] text-[#2684D9] font-bold text-[14.5px] transition">6 个月后</button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div>
+                  <label class="block text-[15.5px] font-bold text-[#1E293B] mb-1.5">建议下次复诊日期</label>
+                  <input type="date" value="${f.nextDate}" onchange="updateFollowupField('nextDate', this.value)" class="w-full px-4 py-3 rounded-xl bg-[#F4F9FE] border border-[#B8DCFA] focus:border-[#3898EC] focus:bg-white focus:outline-none text-[16px]" />
+                </div>
+                <div>
+                  <label class="block text-[15.5px] font-bold text-[#1E293B] mb-1.5">复诊叮嘱与注意事项</label>
+                  <input type="text" value="${f.reminder}" oninput="updateFollowupField('reminder', this.value)" placeholder="请输入复诊前准备或异常预警提示..." class="w-full px-4 py-3 rounded-xl bg-[#F4F9FE] border border-[#B8DCFA] focus:border-[#3898EC] focus:bg-white focus:outline-none text-[16px]" />
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-[15.5px] font-bold text-[#1E293B] mb-2">复诊必查项目（可多选）</label>
+                <div class="flex flex-wrap gap-2.5">
+                  ${allCheckOptions.map(item => {
+                    const active = f.checkItems.includes(item);
+                    return `
+                      <button type="button" onclick="toggleFollowupCheckItem('${item}')" class="px-4 py-2 rounded-xl text-[15px] font-bold border transition ${
+                        active
+                          ? 'bg-[#3898EC] text-white border-[#3898EC]'
+                          : 'bg-[#F4F9FE] text-[#334155] border-[#B8DCFA] hover:bg-[#E8F4FD]'
+                      }">
+                        ${active ? '✓ ' : '+ '}${item}
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- 底部归档同步按钮 -->
+          <div class="bg-white rounded-2xl border border-[#D6EAFA] shadow-sm p-5 flex flex-wrap items-center justify-between gap-4">
+            <div class="text-[15.5px] text-[#334155]">
+              ${f.saved
+                ? `<span class="font-bold text-[#2684D9]">✓ 已归档并同步至患者全周期数据库</span>`
+                : `保存后将自动归档至「患者历史数据库」与右侧「患者全周期数据库」抽屉。`}
+            </div>
+            <button onclick="saveFollowupAndSync()" class="px-7 py-3 rounded-xl bg-[#3898EC] hover:bg-[#2684D9] text-white font-bold text-[16.5px] shadow-sm transition">
+              保存记录并同步至全周期数据库
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function setNeedFollowup(val) {
+      const p = getPatient();
+      p.followup.needFollowup = val;
+      renderStep();
+      renderDrawer();
+    }
+
+    function updateFollowupField(field, val) {
+      const p = getPatient();
+      p.followup[field] = val;
+    }
+
+    function setQuickFollowupMonths(months) {
+      const p = getPatient();
+      const dt = new Date();
+      dt.setMonth(dt.getMonth() + months);
+      const yyyy = dt.getFullYear();
+      const mm = String(dt.getMonth() + 1).padStart(2, '0');
+      const dd = String(dt.getDate()).padStart(2, '0');
+      p.followup.nextDate = `${yyyy}-${mm}-${dd}`;
+      renderStep();
+    }
+
+    function toggleFollowupCheckItem(item) {
+      const p = getPatient();
+      const idx = p.followup.checkItems.indexOf(item);
+      if (idx >= 0) {
+        p.followup.checkItems.splice(idx, 1);
+      } else {
+        p.followup.checkItems.push(item);
+      }
+      renderStep();
+    }
+
+    function saveFollowupAndSync() {
+      const p = getPatient();
+      const f = p.followup;
+      if (f.needFollowup === null) {
+        showToast('请先在页面上方选择「需要复诊」或「不需要复诊」');
+        return;
+      }
+
+      const now = new Date();
+      const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const timeStr = `${dateStr} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      p.lastSyncTime = timeStr;
+      f.saved = true;
+
+      // 同步写入患者历史数据库顶部（避免重复追加同一天的同条随访）
+      const entry = {
+        date: dateStr,
+        stage: f.needFollowup ? `本次诊疗归档（复诊：${f.nextDate}）` : '本次诊疗归档（无需复诊）',
+        riskScore: p.currentResult.riskScore,
+        regimen: f.actualPlan,
+        outcome: f.response,
+        pathology: p.uploads.pathology.note,
+        omics: p.uploads.omics.note,
+        clinical: f.recordNote
+      };
+      if (p.history.length > 0 && p.history[0].date === dateStr) {
+        p.history[0] = entry;
+      } else {
+        p.history.unshift(entry);
+      }
+
+      markStepDone(9);
+      renderHeader();
+      renderSidebar();
+      renderStep();
+      renderDrawer();
+      showToast('已保存本次治疗随访记录，并实时同步至全周期数据库');
+    }
+
+    // 点击空白处关闭顶部患者下拉菜单
+    document.addEventListener('click', (e) => {
+      const menu = document.getElementById('patientDropdownMenu');
+      const btn = document.getElementById('patientDropdownBtn');
+      if (menu && !menu.classList.contains('hidden') && !menu.contains(e.target) && !btn.contains(e.target)) {
+        menu.classList.add('hidden');
+      }
+    });
+
+    // =========================================================================
+    // 8. 页面初始化（严格保持未关联状态）
+    // =========================================================================
+    window.onload = function () {
+      currentPatientIndex = -1;
+      currentStep = 1;
+      renderHeader();
+      renderSidebar();
+      renderStep();
+      renderDrawer();
+    };
+
+    // =========================================================================
+    // 9. 真实后端接线（仅逻辑层；不改动任何 HTML 结构 / CSS / 交互布局）
+    // =========================================================================
+    const __API_BASE = (window.location.protocol === 'file:') ? 'http://127.0.0.1:8000' : '';
+    let __searchTimer = null;
+    let __searchSeq = 0;
+
+    function __apiPath(path) {
+      return __API_BASE + path;
+    }
+
+    function __applyPatientList(list, forceUnselected) {
+      const selected = forceUnselected ? null : getPatient();
+      const next = Array.isArray(list) ? list.slice() : [];
+      if (selected && !next.some(pt => pt.uid === selected.uid)) {
+        next.unshift(selected);
+      }
+      patientsData.splice(0, patientsData.length, ...next);
+      currentPatientIndex = selected ? next.findIndex(pt => pt.uid === selected.uid) : -1;
+    }
+
+    function __refreshAll() {
+      renderHeader();
+      renderSidebar();
+      renderStep();
+      renderDrawer();
+    }
+
+    function __restoreSearchFocus(pos) {
+      const inp = document.getElementById('patientSearchInput');
+      if (!inp) return;
+      inp.focus();
+      const caret = Math.min(typeof pos === 'number' ? pos : inp.value.length, inp.value.length);
+      inp.setSelectionRange(caret, caret);
+    }
+
+    async function __loadDefaultPatients() {
+      try {
+        const res = await fetch(__apiPath('/api/patients'));
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        window.__apiSearchActive = false;
+        __applyPatientList(data.patients || [], true);
+        __refreshAll();
+      } catch (err) {
+        console.warn('[CMAF] 默认患者加载失败', err);
+        showToast('后端未连接，暂保留本地演示数据');
+      }
+    }
+
+    async function handleSearchInput(val) {
+      searchKeyword = val;
+
+      clearTimeout(__searchTimer);
+      const seq = ++__searchSeq;
+      __searchTimer = setTimeout(async () => {
+        const query = searchKeyword.trim();
+        try {
+          const url = query
+            ? __apiPath('/api/patients?q=' + encodeURIComponent(query))
+            : __apiPath('/api/patients');
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          if (seq !== __searchSeq) return;
+          window.__apiSearchActive = Boolean(query);
+          __applyPatientList(data.patients || [], false);
+          const input = document.getElementById('patientSearchInput');
+          const wasFocused = document.activeElement && document.activeElement.id === 'patientSearchInput';
+          const caret = input ? input.selectionStart : searchKeyword.length;
+          renderStep();
+          if (wasFocused) __restoreSearchFocus(caret);
+        } catch (err) {
+          console.warn('[CMAF] 患者检索失败', err);
+          if (seq === __searchSeq) showToast('检索失败，请确认后端已启动');
+        }
+      }, 300);
+    }
+
+    async function handleCreatePatient(e) {
+      e.preventDefault();
+      const name = document.getElementById('newPtName').value.trim();
+      const gender = document.getElementById('newPtGender').value;
+      const age = parseInt(document.getElementById('newPtAge').value, 10) || 50;
+      const idCard = document.getElementById('newPtIdCard').value.trim();
+      const phone = document.getElementById('newPtPhone').value.trim();
+      const diag = document.getElementById('newPtDiag').value.trim();
+      const hist = document.getElementById('newPtHistory').value.trim() || '初诊建档，暂无既往治疗记录。';
+      try {
+        const res = await fetch(__apiPath('/api/patients'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, gender, age, idCard, phone, diagnosis: diag, medicalHistory: hist })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+        patientsData.unshift(data);
+        registerMode = 'search';
+        searchKeyword = '';
+        window.__apiSearchActive = false;
+        selectPatient(0);
+        showToast('已保存建档并关联患者');
+      } catch (err) {
+        console.warn('[CMAF] 新建患者失败', err);
+        showToast('新建患者失败，请确认后端已启动');
+      }
+    }
+
+    async function handleFileUpload(key, input) {
+      if (!input.files || !input.files[0]) return;
+      const p = getPatient();
+      if (!p) {
+        showToast('请先关联患者档案');
+        return;
+      }
+      const file = input.files[0];
+      const form = new FormData();
+      form.append('uid', p.uid);
+      form.append('modality', key);
+      form.append('file', file, file.name);
+      showToast('正在上传并校验：' + file.name);
+      try {
+        const res = await fetch(__apiPath('/api/upload'), { method: 'POST', body: form });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+        if (data.upload) p.uploads[key] = data.upload;
+        qcDone = false;
+        qcProgress = [0, 0, 0, 0];
+        renderStep();
+        showToast('文件上传成功，请执行质量检查');
+      } catch (err) {
+        console.warn('[CMAF] 上传失败', err);
+        showToast('上传失败：' + (err.message || '请确认后端已启动'));
+      }
+    }
+
+    async function __analyzeCurrentPatient(silent) {
+      const p = getPatient();
+      if (!p) return;
+      try {
+        const res = await fetch(__apiPath('/api/analyze'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uid: p.uid })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+        p.currentResult = data.currentResult || p.currentResult;
+        p.prognosis = data.prognosis || p.prognosis;
+        p.longitudinal = data.longitudinal || p.longitudinal;
+        __refreshAll();
+        if (!silent) showToast('已刷新本次分析与预后结果');
+      } catch (err) {
+        console.warn('[CMAF] 分析失败', err);
+        showToast(silent ? '质量检查已完成，但分析接口暂不可用' : '分析失败：' + (err.message || '请确认后端已启动'));
+      }
+    }
+
+    async function runQualityCheck() {
+      const p = getPatient();
+      if (!p) {
+        showToast('请先关联患者档案');
+        return;
+      }
+      if (isQcRunning) return;
+      isQcRunning = true;
+      qcDone = false;
+      qcProgress = [15, 10, 5, 0];
+      renderStep();
+      try {
+        const res = await fetch(__apiPath('/api/qc'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uid: p.uid })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+        const items = Array.isArray(data.items) ? data.items : [];
+        const progress = items.map(item => Number(item.progress) || 0);
+        while (progress.length < 4) progress.push(100);
+        qcProgress = progress.slice(0, 4);
+        qcDone = Boolean(data.passed);
+        isQcRunning = false;
+        renderStep();
+        showToast(qcDone ? '4 项数据预处理与质量检查已全部通过' : '质量检查完成，存在需要处理的异常项');
+        await __analyzeCurrentPatient(true);
+      } catch (err) {
+        isQcRunning = false;
+        qcDone = false;
+        renderStep();
+        showToast('质量检查失败：' + (err.message || '请确认后端已启动'));
+      }
+    }
+
+    async function loadMockUploads() {
+      showToast('已同步载入患者最新病理、多组学与临床数据');
+      await runQualityCheck();
+    }
+
+    async function signClinicalDecision() {
+      const p = getPatient();
+      if (!p) return;
+      const now = new Date();
+      const ts = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      p.decision.signed = true;
+      p.decision.signedTime = ts;
+      markStepDone(8);
+      renderSidebar();
+      renderStep();
+      try {
+        const res = await fetch(__apiPath('/api/patients/' + encodeURIComponent(p.uid) + '/followup'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ decision: p.decision, selectedPlanId: p.selectedPlanId })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+        p.decision = data.decision || p.decision;
+        p.followup = data.followup || p.followup;
+        p.history = data.history || p.history;
+        p.completedSteps = data.completedSteps || p.completedSteps;
+        p.lastSyncTime = data.lastSyncTime || p.lastSyncTime;
+        p.selectedPlanId = data.selectedPlanId || p.selectedPlanId;
+        __refreshAll();
+        showToast('已完成电子签章并同步至本地记录');
+      } catch (err) {
+        console.warn('[CMAF] 签章同步失败', err);
+        showToast('签章已保留在本地，服务器同步失败');
+      }
+    }
+
+    async function saveFollowupAndSync() {
+      const p = getPatient();
+      if (!p) return;
+      const f = p.followup;
+      if (f.needFollowup === null) {
+        showToast('请先在页面上方选择「需要复诊」或「不需要复诊」');
+        return;
+      }
+
+      const now = new Date();
+      const dateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const timeStr = `${dateStr} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      p.lastSyncTime = timeStr;
+      f.saved = true;
+
+      const entry = {
+        date: dateStr,
+        stage: f.needFollowup ? `本次诊疗归档（复诊：${f.nextDate}）` : '本次诊疗归档（无需复诊）',
+        riskScore: p.currentResult.riskScore,
+        regimen: f.actualPlan,
+        outcome: f.response,
+        pathology: p.uploads.pathology.note,
+        omics: p.uploads.omics.note,
+        clinical: f.recordNote
+      };
+      if (p.history.length > 0 && p.history[0].date === dateStr) {
+        p.history[0] = entry;
+      } else {
+        p.history.unshift(entry);
+      }
+
+      markStepDone(9);
+      __refreshAll();
+
+      try {
+        const res = await fetch(__apiPath('/api/patients/' + encodeURIComponent(p.uid) + '/followup'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ decision: p.decision, followup: f, selectedPlanId: p.selectedPlanId })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+        p.followup = data.followup || p.followup;
+        p.decision = data.decision || p.decision;
+        p.history = data.history || p.history;
+        p.completedSteps = data.completedSteps || p.completedSteps;
+        p.lastSyncTime = data.lastSyncTime || p.lastSyncTime;
+        p.selectedPlanId = data.selectedPlanId || p.selectedPlanId;
+        __refreshAll();
+        showToast('已保存本次治疗随访记录，并同步至全周期数据库');
+      } catch (err) {
+        console.warn('[CMAF] 随访同步失败', err);
+        showToast('记录已保存在本地，服务器同步失败');
+      }
+    }
+
+    const __baseOnload = window.onload;
+    window.onload = function () {
+      if (typeof __baseOnload === 'function') __baseOnload();
+      __loadDefaultPatients();
+    };
+  </script>
+</body>
+</html>
