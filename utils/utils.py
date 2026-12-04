@@ -1,17 +1,13 @@
-import pickle
 import os
+import pickle
 import torch
 import numpy as np
 import torch.nn as nn
 import pdb
 
-import torch
-import numpy as np
-import torch.nn as nn
 from torchvision import transforms
 from torch.utils.data import DataLoader, Sampler, WeightedRandomSampler, RandomSampler, SequentialSampler, sampler
 import torch.optim as optim
-import pdb
 import torch.nn.functional as F
 import math
 from itertools import islice
@@ -21,7 +17,15 @@ from torch.utils.data.dataloader import default_collate
 # import torch_geometric
 # from torch_geometric.data import Batch
 
-device=torch.device("cuda" if torch.cuda.is_available() else "cpu")
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+
+def _resolve_num_workers(num_workers=None):
+    if num_workers is not None and num_workers >= 0:
+        return int(num_workers)
+    if os.name == 'nt':
+        return 0
+    return 4 if device.type == "cuda" else 0
 
 class SubsetSequentialSampler(Sampler):
     """Samples elements sequentially from a given list of indices, without replacement.
@@ -81,12 +85,13 @@ def collate_MIL_survival_sig(batch):
     c = torch.FloatTensor([item[9] for item in batch])
     return [img, omic1, omic2, omic3, omic4, omic5, omic6, label, event_time, c]
 
-def get_simple_loader(dataset, batch_size=1):
-    kwargs = {'num_workers': 4} if device.type == "cuda" else {}
+def get_simple_loader(dataset, batch_size=1, num_workers=None):
+    nw = _resolve_num_workers(num_workers)
+    kwargs = {'num_workers': nw} if nw > 0 else {}
     loader = DataLoader(dataset, batch_size=batch_size, sampler = sampler.SequentialSampler(dataset), collate_fn = collate_MIL, **kwargs)
     return loader 
 
-def get_split_loader(split_dataset, training = False, testing = False, weighted = False, mode='coattn', batch_size=1):
+def get_split_loader(split_dataset, training = False, testing = False, weighted = False, mode='coattn', batch_size=1, num_workers=None):
     """
         return either the validation loader or training loader 
     """
@@ -97,7 +102,8 @@ def get_split_loader(split_dataset, training = False, testing = False, weighted 
     else:
         collate = collate_MIL_survival
 
-    kwargs = {'num_workers': 4} if device.type == "cuda" else {}
+    nw = _resolve_num_workers(num_workers)
+    kwargs = {'num_workers': nw} if nw > 0 else {}
     if not testing:
         if training:
             if weighted:
@@ -109,7 +115,8 @@ def get_split_loader(split_dataset, training = False, testing = False, weighted 
             loader = DataLoader(split_dataset, batch_size=1, sampler = SequentialSampler(split_dataset), collate_fn = collate, **kwargs)
     
     else:
-        ids = np.random.choice(np.arange(len(split_dataset), int(len(split_dataset)*0.1)), replace = False)
+        subset_size = max(1, int(len(split_dataset) * 0.1))
+        ids = np.random.choice(np.arange(len(split_dataset)), subset_size, replace = False)
         loader = DataLoader(split_dataset, batch_size=1, sampler = SubsetSequentialSampler(ids), collate_fn = collate, **kwargs )
 
     return loader
@@ -117,6 +124,8 @@ def get_split_loader(split_dataset, training = False, testing = False, weighted 
 def get_optim(model, args):
     if args.opt == "adam":
         optimizer = optim.Adam(filter(lambda p: p.requires_grad, model.parameters()), lr=args.lr, weight_decay=args.reg)
+    elif args.opt == "adamw":
+        optimizer = optim.AdamW(filter(lambda p: p.requires_grad, model.parameters()), lr=args.lr, weight_decay=args.reg)
     elif args.opt == 'sgd':
         optimizer = optim.SGD(filter(lambda p: p.requires_grad, model.parameters()), lr=args.lr, momentum=0.9, weight_decay=args.reg)
     else:
@@ -193,12 +202,12 @@ def calculate_error(Y_hat, Y):
     return error
 
 def make_weights_for_balanced_classes_split(dataset):
-    N = float(len(dataset))                                           
-    weight_per_class = [N/len(dataset.slide_cls_ids[c]) for c in range(len(dataset.slide_cls_ids))]                                                                                                     
-    weight = [0] * int(N)                                           
-    for idx in range(len(dataset)):   
-        y = dataset.getlabel(idx)                        
-        weight[idx] = weight_per_class[y]                                  
+    N = float(len(dataset))
+    weight_per_class = [N / len(dataset.slide_cls_ids[c]) if len(dataset.slide_cls_ids[c]) > 0 else 0.0 for c in range(len(dataset.slide_cls_ids))]
+    weight = [0.0] * int(N)
+    for idx in range(len(dataset)):
+        y = int(dataset.getlabel(idx))
+        weight[idx] = weight_per_class[y]
 
     return torch.DoubleTensor(weight)
 
@@ -317,11 +326,17 @@ class CrossEntropySurvLoss(object):
     def __init__(self, alpha=0.15):
         self.alpha = alpha
 
-    def __call__(self, hazards, S, Y, c, alpha=None): 
+    def __call__(self, hazards=None, S=None, Y=None, c=None, alpha=None, h=None, y=None, t=None):
+        """Accept both the new (h, y, t, c) and the legacy (hazards, S, Y, c) API."""
+        if hazards is None:
+            hazards = torch.sigmoid(h)
+        if S is None:
+            S = torch.cumprod(1 - hazards, dim=1)
+        if Y is None:
+            Y = y
         if alpha is None:
-            return ce_loss(hazards, S, Y, c, alpha=self.alpha)
-        else:
-            return ce_loss(hazards, S, Y, c, alpha=alpha)
+            alpha = self.alpha
+        return ce_loss(hazards, S, Y, c, alpha=alpha)
 
 # loss_fn(hazards=hazards, S=S, Y=Y_hat, c=c, alpha=0)
 class NLLSurvLoss_dep(object):
