@@ -24,7 +24,7 @@ class NLLSurvLoss(nn.Module):
         self.eps = eps
         self.reduction = reduction
 
-    def __call__(self, h, y, t, c):
+    def __call__(self, h=None, y=None, t=None, c=None, hazards=None, S=None):
         """
         Parameters
         ----------
@@ -32,15 +32,17 @@ class NLLSurvLoss(nn.Module):
             The neural network output discrete survival predictions such that hazards = sigmoid(h).
         y_c: (n_batches, 2) or (n_batches, 3)
             The true time bin label (first column) and censorship indicator (second column).
+        hazards: optional pre-computed hazards (legacy models that return hazards/S).
+        S: optional pre-computed survival function.
         """
 
         return nll_loss(h=h, y=y.unsqueeze(dim=1), c=c.unsqueeze(dim=1),
-                        alpha=self.alpha, eps=self.eps,
+                        alpha=self.alpha, eps=self.eps, hazards=hazards, S=S,
                         reduction=self.reduction)
 
 
 # TODO: document better and clean up
-def nll_loss(h, y, c, alpha=0.0, eps=1e-7, reduction='mean'):
+def nll_loss(h=None, y=None, c=None, alpha=0.0, eps=1e-7, reduction='mean', hazards=None, S=None):
     """
     The negative log-likelihood loss function for the discrete time to event model (Zadeh and Schmid, 2020).
     Code borrowed from https://github.com/mahmoodlab/Patch-GCN/blob/master/utils/utils.py
@@ -68,10 +70,12 @@ def nll_loss(h, y, c, alpha=0.0, eps=1e-7, reduction='mean'):
     y = y.type(torch.int64)
     c = c.type(torch.int64)
 
-    hazards = torch.sigmoid(h)
+    if hazards is None:
+        hazards = torch.sigmoid(h)
     # print("hazards shape", hazards.shape)
 
-    S = torch.cumprod(1 - hazards, dim=1)
+    if S is None:
+        S = torch.cumprod(1 - hazards, dim=1)
     # print("S.shape", S.shape, S)
 
     S_padded = torch.cat([torch.ones_like(c), S], 1)
